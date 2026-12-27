@@ -25,8 +25,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Signed with the same key as every APK published so far, so phones update in place. What people
-            // install is this build: debuggable builds run noticeably slower and hotter.
+            // Signed with this machine's debug key. Published APKs need the project's key (CI checks it before a
+            // release), or phones cannot update in place. People install this build: debuggable ones run hotter.
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

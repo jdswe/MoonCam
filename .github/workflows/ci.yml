@@ -105,6 +105,15 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           path: artifacts
+      - name: Check that phones can update in place
+        # Android refuses an update signed with another key. This is the certificate of every APK since v0.4.0;
+        # if this fails, DEBUG_KEYSTORE_BASE64 holds a different key.
+        env:
+          PUBLISHED: 17a756e062317664c5e8955096fadd339fbc4c6c654e534d16008bb040ebec8b
+        run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)"
+          "$apksigner" verify --print-certs artifacts/mooncam-android/*.apk | tee certs.txt
+          grep -q "SHA-256 digest: $PUBLISHED" certs.txt
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
