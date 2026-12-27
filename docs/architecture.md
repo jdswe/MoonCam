@@ -5,8 +5,8 @@ encodes; the computer receives, decodes, synchronises and exposes the result as 
 (a virtual camera and a virtual microphone) that any application can use — OBS Studio, Discord, Zoom,
 Google Meet, browsers.
 
-Version 1 targets **Ubuntu 26.04 (GNOME 50, Wayland, PipeWire 1.6)**. Windows and macOS are planned; the
-architecture isolates everything platform-specific behind interfaces so they can be added later.
+Version 1 targets **Ubuntu 26.04 (GNOME 50, Wayland, PipeWire 1.6)**. **Windows 10/11 (x64)** works since v0.7,
+with the camera but not the virtual microphone. macOS is planned. Everything platform-specific sits behind interfaces.
 
 ---
 
@@ -64,7 +64,7 @@ flowchart LR
     VDEC --> SYNC["A/V sync<br/>(shared capture clock)"]
     ADEC --> NS["Noise suppression<br/>(RNNoise)"] --> SYNC
     SYNC --> UI["Avalonia UI<br/>preview + controls"]
-    SYNC --> VCAM["Virtual camera<br/>v4l2loopback"]
+    SYNC --> VCAM["Virtual camera<br/>v4l2loopback / DirectShow"]
     SYNC --> VMIC["Virtual microphone<br/>PipeWire node"]
   end
 
@@ -117,6 +117,7 @@ desktop/
 │  │  ├─ Adb/                    adb device tracking, reverse tunnel, app launch
 │  │  └─ Decoding/               FFmpeg (libavcodec/libswscale) through a minimal P/Invoke layer
 │  ├─ MoonCam.Platform.Linux/    v4l2loopback virtual camera, PipeWire virtual microphone
+│  ├─ MoonCam.Platform.Windows/  DirectShow camera registration, Network List Manager, winget setup
 │  ├─ MoonCam.App/               Avalonia 12 UI and composition root (wires everything)
 │  └─ MoonCam.Tools.FakePhone/   development tool: streams a test video over MoonLink like a phone would
 └─ tests/                        xUnit tests per project, plus shared protocol test vectors
@@ -130,8 +131,8 @@ public interface IAudioSink { void Push(AudioFrame frame); }   // virtual mic, m
 public interface IVirtualCamera : IVideoSink, IDisposable { string DevicePath { get; } }
 ```
 
-`MoonCam.App` decides which implementations to use: on Linux it plugs `V4l2LoopbackCamera`; on Windows it
-will plug a Media Foundation implementation — nothing else changes.
+`MoonCam.App` decides which implementations to use: on Linux it plugs `V4l2LoopbackCamera`; on Windows
+`WindowsVirtualCamera`, which writes frames to shared memory for the DLL in `native/windows-camera` that each app loads.
 
 ## 5. Android architecture (Kotlin)
 
@@ -200,12 +201,12 @@ Summary (details in [security.md](security.md)):
 
 ## 10. Cross-platform plan
 
-| | Linux (v1) | Windows (later) | macOS (later) |
+| | Linux (v1) | Windows (v0.7) | macOS (later) |
 |---|---|---|---|
 | UI | Avalonia | Avalonia | Avalonia |
-| Virtual camera | v4l2loopback | Media Foundation virtual camera (Windows 11, `MFCreateVirtualCamera`) | CoreMediaIO Camera Extension (Swift, signed & notarised) |
-| Virtual microphone | PipeWire node | virtual audio driver (signed) or integration with an existing one | Audio Server plug-in (HAL) |
-| Decoding | FFmpeg + VA-API | FFmpeg + D3D11VA | VideoToolbox |
+| Virtual camera | v4l2loopback | DirectShow source filter registered per user (D12) | CoreMediaIO Camera Extension (Swift, signed & notarised) |
+| Virtual microphone | PipeWire node | not yet: needs a signed audio driver | Audio Server plug-in (HAL) |
+| Decoding | FFmpeg + VA-API | FFmpeg (D3D11VA later) | VideoToolbox |
 | USB | adb | adb | adb |
 
 Everything in the table lives in `MoonCam.Platform.<OS>` projects behind the `Core` interfaces.

@@ -250,7 +250,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _knownCameraCount = devices.Count;
         IsVirtualCameraAvailable = devices.Count > 0;
         VirtualCameraStatus = devices.Count > 0
-            ? $"{devices[0].Name} · {devices[0].Path}"
+            ? Describe(devices[0])
             : "Finish the setup above to turn this on.";
 
         var microphones = _setup.Microphones();
@@ -270,12 +270,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshSetup();
     }
 
-    /// <summary>Installs whatever is missing. Ubuntu shows its own password dialog; MoonCam never sees the password.</summary>
+    public string InstallHint => _setup.InstallHint;
+
+    /// <summary>Installs whatever is missing. On Ubuntu the system shows its own password dialog; MoonCam never sees the password.</summary>
     [RelayCommand]
     private async Task InstallComponentsAsync()
     {
         IsInstalling = true;
-        Notice = "Repairing… Ubuntu will ask for your password.";
+        Notice = _setup.InstallingNotice;
         try
         {
             var result = await _setup.InstallAsync();
@@ -517,7 +519,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             _controller.EnableVirtualCamera(_virtualCameras.Open(device));
-            VirtualCameraStatus = $"Apps now see \"{device.Name}\" ({device.Path}).";
+            VirtualCameraStatus = $"On: choose \"{Describe(device)}\" as the camera in OBS, Zoom, Meet…";
         }
         catch (IOException e)
         {
@@ -525,6 +527,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsVirtualCameraOn = false;
         }
     }
+
+    private static string Describe(VirtualCameraDevice device) => device.Name == device.Path ? device.Name : $"{device.Name} · {device.Path}";
 
     private async void ApplySettings()
     {
@@ -696,7 +700,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Directory.CreateDirectory(folder);
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("xdg-open") { ArgumentList = { folder } })?.Dispose();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "explorer.exe" : "xdg-open") { ArgumentList = { folder } })?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception)
         {

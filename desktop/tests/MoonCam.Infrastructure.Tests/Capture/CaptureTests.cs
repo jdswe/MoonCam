@@ -7,8 +7,8 @@ namespace MoonCam.Infrastructure.Tests.Capture;
 /// <summary>Runs ffmpeg for real; returns early on machines without it.</summary>
 public class CaptureTests
 {
-    private static bool HasFfmpeg => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':')
-        .Any(dir => File.Exists(Path.Combine(dir, "ffmpeg")));
+    private static bool HasFfmpeg => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+        .Any(dir => File.Exists(Path.Combine(dir, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg")));
 
     [Fact]
     public void Recording_without_a_microphone_has_only_video()
@@ -27,6 +27,24 @@ public class CaptureTests
 
         Assert.Equal("mooncam_microphone", args[args.IndexOf("pulse") + 2]);
         Assert.Contains("aac", args);
+    }
+
+    [Fact]
+    public void FFmpeg_9_gets_no_queue_option_because_it_refuses_it()
+    {
+        Assert.Contains("-thread_queue_size", Recorder.Arguments(640, 360, "default", "/tmp/x.mp4"));
+        Assert.DoesNotContain("-thread_queue_size", Recorder.Arguments(640, 360, "default", "/tmp/x.mp4", queueInputs: false));
+    }
+
+    [Fact]
+    public async Task A_recording_that_ffmpeg_could_not_save_says_so()
+    {
+        if (!HasFfmpeg)
+            return;
+        var path = Path.Combine(Path.GetTempPath(), $"mooncam-rec-{Guid.NewGuid():N}.mp4");
+        await using var recorder = Recorder.Start(320, 180, "no-such-microphone", path, audioFormat: "no-such-format");
+
+        await Assert.ThrowsAsync<IOException>(recorder.StopAsync);
     }
 
     [Fact]

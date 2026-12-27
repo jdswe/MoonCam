@@ -1,7 +1,8 @@
 # MoonCam — Roadmap
 
 MoonCam is built in small, verifiable stages. Each stage ends with something you can run and a checklist that
-proves it works. Platforms: **Android** (phone) and **Linux / Ubuntu 26.04** (computer).
+proves it works. Platforms: **Android** (phone) and, on the computer, **Linux / Ubuntu 26.04** and
+**Windows 10/11** (since v0.7).
 
 | Stage | Goal | Done when |
 |---|---|---|
@@ -12,7 +13,9 @@ proves it works. Platforms: **Android** (phone) and **Linux / Ubuntu 26.04** (co
 | **4. Polish** | Product quality | macOS-style UI finished, tray icon, Spanish/English, release on GitHub with demo video. *Already done early: `.deb` that installs every dependency (signed driver, no Secure Boot step).* |
 | **5. Continuity** | Use the phone from the computer | "Show my phone" opens scrcpy; camera keeps streaming; auto-connect when the cable is plugged in |
 | **6. Gestures** | Hands-free control | MediaPipe gestures: privacy curtain, mute, switch camera, reactions |
-| Later | More platforms | Windows and macOS virtual devices (see architecture §10) |
+| **7. Windows** 🚧 | MoonCam on Windows | *v0.7: app, USB, Wi-Fi and the "MoonCam" camera, verified with FFmpeg's DirectShow capture and a simulated phone. Next: signed downloads, 32-bit and Store apps, the phone's microphone.* |
+| **Cool phone** 🚧 | Hours of streaming without overheating | *v0.7: heat levels, adaptive bitrate, optimised release build. Next: measure a long session on a real phone.* |
+| Later | More platforms | macOS virtual devices (see architecture §10) |
 
 ## Stage 1 — "First light" in detail
 

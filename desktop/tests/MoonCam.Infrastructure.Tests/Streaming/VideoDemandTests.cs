@@ -19,7 +19,7 @@ public sealed class VideoDemandTests : IAsyncDisposable
 
     public VideoDemandTests()
     {
-        _controller = new StreamController(_time, () => new NullDecoder(), port: 0);
+        _controller = new StreamController(_time, () => new NullDecoder(), port: 0) { SupportsMicrophone = true };
         _controller.Start();
     }
 
@@ -50,6 +50,20 @@ public sealed class VideoDemandTests : IAsyncDisposable
         _controller.SetPreviewShown(true);
 
         Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op); // the first command is the start
+    }
+
+    [Fact]
+    public async Task A_computer_that_cannot_offer_the_microphone_turns_it_off_before_the_camera_starts()
+    {
+        await using var controller = new StreamController(_time, () => new NullDecoder(), port: 0) { SupportsMicrophone = false };
+        controller.Start();
+        await using var phone = await UsbPhone.ConnectAsync(controller.Port, controller.Token);
+
+        var first = await phone.NextControlAsync();
+
+        Assert.Equal(ControlOps.Adjust, first.Op);
+        Assert.False(first.Microphone);
+        Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op);
     }
 
     [Fact]

@@ -97,6 +97,8 @@ data class ControlMessage(
     val autoFocus: Boolean? = null,
     /** `adjust`: true to start sending MASK frames for background effects, false to stop. */
     val background: Boolean? = null,
+    /** `adjust`: false when the computer has no use for the phone's microphone, true to send it again. */
+    val microphone: Boolean? = null,
 )
 
 /** Builds and reads the JSON-carrying frames. */

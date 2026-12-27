@@ -32,8 +32,11 @@ public static class DesktopIdentity
         return X509CertificateLoader.LoadPkcs12(bytes, password: null, X509KeyStorageFlags.Exportable);
     }
 
+    /// <summary>~/.config/mooncam on Linux; %APPDATA%\MoonCam, private to the user, on Windows.</summary>
     public static string ConfigDirectory()
     {
+        if (OperatingSystem.IsWindows())
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MoonCam");
         var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
         return Path.Combine(string.IsNullOrEmpty(config)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config")

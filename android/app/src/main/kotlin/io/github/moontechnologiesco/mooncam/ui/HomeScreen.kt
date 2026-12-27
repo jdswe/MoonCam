@@ -211,6 +211,7 @@ private fun statusText(state: StreamingState): String = when (state) {
     is StreamingState.Streaming -> stringResource(R.string.state_streaming, state.computer)
     StreamingState.Reconnecting -> stringResource(R.string.state_reconnecting)
     StreamingState.CameraBusy -> stringResource(R.string.state_camera_busy)
+    is StreamingState.Cooling -> stringResource(R.string.heat_critical)
     is StreamingState.Rejected -> stringResource(R.string.state_rejected, state.reason)
     is StreamingState.Pairing -> stringResource(R.string.state_pairing, state.computer)
     is StreamingState.Failed -> state.message

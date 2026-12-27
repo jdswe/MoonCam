@@ -7,6 +7,7 @@ using MoonCam.Core.Protocol;
 using MoonCam.Core.Session;
 using MoonCam.Infrastructure.Adb;
 using MoonCam.Infrastructure.Audio;
+using MoonCam.Infrastructure.Capture;
 using MoonCam.Infrastructure.Decoding;
 using MoonCam.Infrastructure.Discovery;
 using MoonCam.Infrastructure.Network;
@@ -47,7 +48,7 @@ public sealed class StreamController : IAsyncDisposable
     private bool _disposed;
     private MoonLinkServer? _usbServer;
     private MoonLinkServer? _wifiServer;
-    private AvahiAdvertiser? _advertiser;
+    private IServiceAdvertiser? _advertiser;
     private VideoPipeline? _pipeline;
     private ServerSession? _session;
     private IVirtualCamera? _virtualCamera;
@@ -92,6 +93,15 @@ public sealed class StreamController : IAsyncDisposable
     private volatile bool _noiseReduction = true;
     private volatile bool _torch;
     private volatile int _brightness;
+
+    /// <summary>
+    /// Whether this computer can offer the phone's microphone to apps (PipeWire). Windows needs a signed audio
+    /// driver for that, so there the phone is told to keep its microphone off, which also saves its battery.
+    /// </summary>
+    public bool SupportsMicrophone { get; init; } = !OperatingSystem.IsWindows();
+
+    /// <summary>The computer's own microphone, for recordings when the phone's is not streaming. Null records no sound.</summary>
+    public Func<AudioInput?> ComputerMicrophone { get; set; } = () => OperatingSystem.IsWindows() ? null : new AudioInput("pulse", "default");
 
     /// <summary>The phone's flashlight, as last asked for. Off for every new connection.</summary>
     public bool Torch => _torch;
@@ -387,7 +397,7 @@ public sealed class StreamController : IAsyncDisposable
         _wifiServer.HandshakeFailed += e => _log.Warn("Wi-Fi TLS handshake failed", e);
         if (wifi.Advertise)
         {
-            _advertiser = new AvahiAdvertiser(_log);
+            _advertiser = ServiceAdvertiser.Create(_log);
             _advertiser.Start($"MoonCam on {Environment.MachineName}", _wifiServer.LocalEndpoint.Port,
                 Convert.ToHexStringLower(Core.Protocol.Pairing.Fingerprint(wifi.Identity.RawData)));
         }
@@ -510,12 +520,13 @@ public sealed class StreamController : IAsyncDisposable
         // The phone's microphone when it streams (already cleaned by MoonCam Microphone); otherwise the
         // computer's default microphone, with the same noise reduction when the switch is on.
         var phone = _microphone is not null;
-        var audio = phone ? VirtualMicrophone.SourceName : "default";
+        var audio = phone ? new AudioInput("pulse", VirtualMicrophone.SourceName) : ComputerMicrophone();
         var filter = !phone && _noiseReduction ? VirtualMicrophone.NoiseFilter : null;
-        var recorder = MoonCam.Infrastructure.Capture.Recorder.Start(frame.Width & ~1, frame.Height & ~1, audio, path, filter);
+        var recorder = MoonCam.Infrastructure.Capture.Recorder.Start(frame.Width & ~1, frame.Height & ~1, audio?.Device, path, filter,
+            audio?.Format ?? "pulse");
         _recorder = recorder;
         AddSink(recorder);
-        _log.Info($"Recording {frame.Width}x{frame.Height} with {(phone ? "the phone's microphone" : "the computer's microphone")}: {path}");
+        _log.Info($"Recording {frame.Width}x{frame.Height} with {(phone ? "the phone's microphone" : audio is null ? "no sound" : "the computer's microphone")}: {path}");
         return path;
     }
 
@@ -526,9 +537,9 @@ public sealed class StreamController : IAsyncDisposable
         if (recorder is null)
             return null;
         RemoveSink(recorder);
+        await using var disposal = recorder.ConfigureAwait(false);
         var path = await recorder.StopAsync().ConfigureAwait(false);
         _log.Info($"Recording saved: {path} ({recorder.Frames} frames, {recorder.Dropped} dropped)");
-        await recorder.DisposeAsync().ConfigureAwait(false);
         return path;
     }
 
@@ -756,6 +767,8 @@ public sealed class StreamController : IAsyncDisposable
             owner._phoneSegments = capabilities.Segmentation == true;
             owner.CapabilitiesChanged?.Invoke(capabilities);
             owner._log.Info($"Cameras: {string.Join(", ", capabilities.Cameras.Select(c => $"{c.Facing}/{c.Lens}#{c.PhysicalId ?? c.Id}"))}");
+            if (!owner.SupportsMicrophone)
+                _ = SendAsync(Session, new ControlMessage(ControlOps.Adjust, Microphone: false));
             owner.ResetVideoDemand();
             owner.UpdateVideoDemand(); // the camera starts only if someone is watching
             owner.VideoDemandChanged?.Invoke();
@@ -784,6 +797,8 @@ public sealed class StreamController : IAsyncDisposable
             if (!MediaAllowed)
                 return;
             owner._log.Info($"Audio: codec {config.Codec}, {config.SampleRate} Hz, {config.Channels} ch");
+            if (!owner.SupportsMicrophone)
+                return;
             if (config.Codec != AudioCodec.PcmS16Le)
             {
                 owner._log.Info("Only PCM audio is supported for the microphone right now.");

@@ -15,6 +15,9 @@ sealed interface StreamingState {
     data class Streaming(val computer: String) : StreamingState
     data object Reconnecting : StreamingState
     data object CameraBusy : StreamingState
+
+    /** The phone is too hot: the camera rests and comes back on its own. */
+    data class Cooling(val computer: String) : StreamingState
     data class Rejected(val reason: String) : StreamingState
 
     /** Both screens show [code] and the person compares them; [confirmed] once they said it matches here. */

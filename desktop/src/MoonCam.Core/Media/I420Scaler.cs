@@ -24,30 +24,40 @@ public static class I420Scaler
         return new VideoFrame(width, height, data, source.TimestampUs);
     }
 
-    private static void ScalePlane(ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst, int dstWidth, int dstHeight)
+    private static unsafe void ScalePlane(ReadOnlySpan<byte> source, int srcWidth, int srcHeight, Span<byte> target, int dstWidth, int dstHeight)
     {
-        // Sample at pixel centres so the picture does not drift by half a pixel.
+        // Sample at pixel centres so the picture does not drift by half a pixel. Columns repeat on every row.
         long stepX = ((long)srcWidth << Shift) / dstWidth, stepY = ((long)srcHeight << Shift) / dstHeight;
-        for (var y = 0; y < dstHeight; y++)
+        var columns = new (int Left, int Right, int Weight)[dstWidth];
+        for (var x = 0; x < dstWidth; x++)
         {
-            var sy = Math.Max(0, (y * stepY) + (stepY >> 1) - (One >> 1));
-            var y0 = Math.Min((int)(sy >> Shift), srcHeight - 1);
-            var y1 = Math.Min(y0 + 1, srcHeight - 1);
-            var fy = (int)(sy & (One - 1));
-            var row0 = src.Slice(y0 * srcWidth, srcWidth);
-            var row1 = src.Slice(y1 * srcWidth, srcWidth);
-            var outRow = dst.Slice(y * dstWidth, dstWidth);
+            var sx = Math.Max(0, (x * stepX) + (stepX >> 1) - (One >> 1));
+            var x0 = Math.Min((int)(sx >> Shift), srcWidth - 1);
+            columns[x] = (x0, Math.Min(x0 + 1, srcWidth - 1), (int)(sx & (One - 1)) >> (Shift - WeightBits));
+        }
 
-            for (var x = 0; x < dstWidth; x++)
+        fixed (byte* src = source, dst = target)
+        {
+            byte* from = src, to = dst; // lambdas cannot capture fixed locals; the planes stay pinned until the loop ends
+            Parallel.For(0, dstHeight, Rows, y =>
             {
-                var sx = Math.Max(0, (x * stepX) + (stepX >> 1) - (One >> 1));
-                var x0 = Math.Min((int)(sx >> Shift), srcWidth - 1);
-                var x1 = Math.Min(x0 + 1, srcWidth - 1);
-                var fx = (int)(sx & (One - 1));
-                long top = (row0[x0] * (long)(One - fx)) + (row0[x1] * (long)fx);
-                long bottom = (row1[x0] * (long)(One - fx)) + (row1[x1] * (long)fx);
-                outRow[x] = (byte)(((top * (One - fy)) + (bottom * fy) + (1L << (2 * Shift - 1))) >> (2 * Shift));
-            }
+                var sy = Math.Max(0, (y * stepY) + (stepY >> 1) - (One >> 1));
+                var y0 = Math.Min((int)(sy >> Shift), srcHeight - 1);
+                var fy = (int)(sy & (One - 1)) >> (Shift - WeightBits);
+                byte* row0 = from + (long)y0 * srcWidth, row1 = from + (long)Math.Min(y0 + 1, srcHeight - 1) * srcWidth;
+                var output = to + (long)y * dstWidth;
+                for (var x = 0; x < columns.Length; x++)
+                {
+                    var (left, right, fx) = columns[x];
+                    var top = (row0[left] * (WeightOne - fx)) + (row0[right] * fx);
+                    var bottom = (row1[left] * (WeightOne - fx)) + (row1[right] * fx);
+                    output[x] = (byte)(((top * (WeightOne - fy)) + (bottom * fy) + (1 << (2 * WeightBits - 1))) >> (2 * WeightBits));
+                }
+            });
         }
     }
+
+    private const int WeightBits = 11; // 8-bit samples times two 11-bit weights still fit in 32 bits
+    private const int WeightOne = 1 << WeightBits;
+    private static readonly ParallelOptions Rows = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
 }

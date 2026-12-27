@@ -4,6 +4,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -25,6 +26,29 @@ jobs:
       - name: Test
         run: dotnet test desktop/MoonCam.slnx --configuration Release --no-build --blame-hang-timeout 2m
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: desktop/global.json
+      - name: Build the camera
+        shell: pwsh
+        run: desktop/native/windows-camera/build.ps1
+      - name: Build
+        run: dotnet build desktop/MoonCam.slnx --configuration Release
+      - name: Test
+        run: dotnet test desktop/MoonCam.slnx --configuration Release --no-build --blame-hang-timeout 2m
+      - name: Build the Windows package
+        shell: pwsh
+        run: packaging/windows/build-zip.ps1 0.7.0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mooncam-windows
+          path: dist/mooncam-windows-x64.zip
+
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -35,9 +59,9 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - name: Protocol tests (shared vectors)
+      - name: Tests (protocol with shared vectors, heat and bitrate rules)
         working-directory: android
-        run: ./gradlew :protocol:test --console=plain
+        run: ./gradlew :protocol:test :app:testDebugUnitTest --console=plain
       - name: Use the project's stable debug signing key
         # Without it every CI run signs with a new random key and test APKs cannot be updated in place.
         # Forks do not receive the secret and fall back to Gradle's own debug key.
@@ -47,11 +71,11 @@ jobs:
         run: mkdir -p ~/.android && echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
       - name: Build the app
         working-directory: android
-        run: ./gradlew :app:assembleDebug --console=plain
+        run: ./gradlew :app:assembleRelease --console=plain
       - uses: actions/upload-artifact@v7
         with:
-          name: mooncam-android-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: mooncam-android
+          path: android/app/build/outputs/apk/release/*.apk
 
   package:
     runs-on: ubuntu-latest
@@ -63,8 +87,32 @@ jobs:
         with:
           global-json-file: desktop/global.json
       - name: Build the Debian package
-        run: packaging/linux/build-deb.sh 0.6.1
+        run: packaging/linux/build-deb.sh 0.7.0
       - uses: actions/upload-artifact@v7
         with:
           name: mooncam-deb
           path: dist/*.deb
+
+  # A vX.Y.Z tag publishes the three downloads under the fixed names the website links to.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, windows, android, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir release
+          cp artifacts/mooncam-deb/*.deb release/mooncam-linux-amd64.deb
+          cp artifacts/mooncam-android/*.apk release/mooncam-android.apk
+          cp artifacts/mooncam-windows/*.zip release/mooncam-windows-x64.zip
+          gh release create "$TAG" release/* --verify-tag --title "MoonCam ${TAG#v}" --generate-notes

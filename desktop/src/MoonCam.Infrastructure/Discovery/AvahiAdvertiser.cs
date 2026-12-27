@@ -9,7 +9,7 @@ namespace MoonCam.Infrastructure.Discovery;
 /// paired phone recognise this computer even if its name or address changes. The announcement lives exactly as
 /// long as this object.
 /// </summary>
-public sealed class AvahiAdvertiser(IEventLog log) : IDisposable
+public sealed class AvahiAdvertiser(IEventLog log) : IServiceAdvertiser
 {
     public const string ServiceType = "_mooncam._tcp";
     private Process? _process;

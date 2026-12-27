@@ -55,8 +55,9 @@ class MainActivity : ComponentActivity() {
                 val state by StreamingStatus.state.collectAsStateWithLifecycle()
                 val wifiComputer by StreamingStatus.wifiComputer.collectAsStateWithLifecycle()
                 val pairedComputers by paired.all.collectAsStateWithLifecycle()
-                // Discovery runs only while the app is on screen, and only once the network may be used.
-                val discovered by remember(hasNetworkPermission) { if (hasNetworkPermission) nearby.computers else flowOf(emptyList<NearbyComputer>()) }
+                // Discovery runs only while the app is on screen, nothing streams, and the network may be used.
+                val searching = hasNetworkPermission && !state.isActive
+                val discovered by remember(searching) { if (searching) nearby.computers else flowOf(emptyList<NearbyComputer>()) }
                     .collectAsStateWithLifecycle(emptyList())
                 val computers = remember(discovered, pairedComputers) { ComputerEntry.merge(discovered, pairedComputers) }
 

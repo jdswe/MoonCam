@@ -28,6 +28,15 @@ public sealed class BackgroundCompositor
     private byte[] _out = [];
     private byte[] _alpha = [];
     private byte[] _small = [];
+    private int _maskVersion;
+    private (int Version, int Width, int Height) _alphaKey = (-1, 0, 0);
+
+    /// <summary>Soft edge: below 0.3 is background, above 0.7 is person, smooth in between.</summary>
+    private static readonly byte[] SoftEdge = [.. Enumerable.Range(0, 256).Select(i =>
+    {
+        var t = Math.Clamp((i / 255.0 - 0.3) / 0.4, 0, 1);
+        return (byte)(t * t * (3 - 2 * t) * 255);
+    })];
 
     public BackgroundCompositor(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
@@ -50,9 +59,8 @@ public sealed class BackgroundCompositor
             return;
         lock (_lock)
         {
-            if (_mask is null || _mask.Length != width * height)
-                _mask = new byte[width * height];
-            pixels[..(width * height)].CopyTo(_mask);
+            _mask = pixels[..(width * height)].ToArray(); // a new array: Apply may still be reading the last one
+            _maskVersion++;
             (_maskWidth, _maskHeight) = (width, height);
             _maskReceived = _time.GetTimestamp();
         }
@@ -82,13 +90,13 @@ public sealed class BackgroundCompositor
         if (Mode == BackgroundMode.None)
             return frame;
         byte[] mask;
-        int mw, mh;
+        int mw, mh, version;
         VideoFrame? background = null;
         lock (_lock)
         {
             if (_mask is null || _time.GetElapsedTime(_maskReceived) >= MaskTimeout)
                 return frame;
-            (mask, mw, mh) = (_mask, _maskWidth, _maskHeight);
+            (mask, mw, mh, version) = (_mask, _maskWidth, _maskHeight, _maskVersion);
             if (Mode == BackgroundMode.Image && _image is { } image)
             {
                 if (_imageScaled is not { } scaled || (scaled.Width, scaled.Height) != (frame.Width, frame.Height))
@@ -102,51 +110,73 @@ public sealed class BackgroundCompositor
         int w = frame.Width, h = frame.Height, size = VideoFrame.SizeOf(w, h);
         if (_out.Length != size) _out = new byte[size];
         if (_alpha.Length != w * h) _alpha = new byte[w * h];
-        BuildAlpha(mask, mw, mh, w, h);
+        if (_alphaKey != (version, w, h))
+        {
+            BuildAlpha(mask, mw, mh, w, h); // masks come at half the picture rate or less: reuse the last alpha
+            _alphaKey = (version, w, h);
+        }
         if (background is null)
             background = Blurred(frame);
 
         var src = frame.Data;
         var bg = background.Data;
-        for (var i = 0; i < w * h; i++)
+        Parallel.For(0, h, Rows, y =>
         {
-            var a = _alpha[i];
-            _out[i] = a == 255 ? src[i] : a == 0 ? bg[i] : (byte)((src[i] * a + bg[i] * (255 - a) + 127) / 255);
-        }
+            var alpha = _alpha.AsSpan(y * w, w);
+            var front = src.AsSpan(y * w, w);
+            var back = bg.AsSpan(y * w, w);
+            var output = _out.AsSpan(y * w, w);
+            for (var x = 0; x < alpha.Length; x++)
+            {
+                int a = alpha[x];
+                output[x] = a == 255 ? front[x] : a == 0 ? back[x] : (byte)((front[x] * a + back[x] * (255 - a) + 127) / 255);
+            }
+        });
         int cw = w / 2, ch = h / 2, uOffset = w * h, vOffset = uOffset + cw * ch;
-        for (var y = 0; y < ch; y++)
-        for (var x = 0; x < cw; x++)
+        Parallel.For(0, ch, Rows, y =>
         {
-            var a = _alpha[(y * 2) * w + x * 2];
-            int u = uOffset + y * cw + x, v = vOffset + y * cw + x;
-            _out[u] = (byte)((src[u] * a + bg[u] * (255 - a) + 127) / 255);
-            _out[v] = (byte)((src[v] * a + bg[v] * (255 - a) + 127) / 255);
-        }
+            for (var x = 0; x < cw; x++)
+            {
+                int a = _alpha[(y * 2) * w + x * 2];
+                int u = uOffset + y * cw + x, v = vOffset + y * cw + x;
+                _out[u] = (byte)((src[u] * a + bg[u] * (255 - a) + 127) / 255);
+                _out[v] = (byte)((src[v] * a + bg[v] * (255 - a) + 127) / 255);
+            }
+        });
         return new VideoFrame(w, h, _out, frame.TimestampUs);
     }
 
     /// <summary>Scales the mask to the picture (bilinear) and turns it into a soft-edged alpha.</summary>
     private void BuildAlpha(byte[] mask, int mw, int mh, int w, int h)
     {
-        for (var y = 0; y < h; y++)
+        const int one = 256;
+        var columns = new (int Left, int Right, int Weight)[w];
+        for (var x = 0; x < w; x++)
+        {
+            var fx = Math.Max(0, (x + 0.5) * mw / w - 0.5);
+            var x0 = Math.Min((int)fx, mw - 1);
+            columns[x] = (x0, Math.Min(x0 + 1, mw - 1), (int)((fx - x0) * one));
+        }
+        Parallel.For(0, h, Rows, y =>
         {
             var fy = Math.Max(0, (y + 0.5) * mh / h - 0.5);
-            int y0 = Math.Min((int)fy, mh - 1), y1 = Math.Min(y0 + 1, mh - 1);
-            var ty = fy - y0;
-            for (var x = 0; x < w; x++)
+            var y0 = Math.Min((int)fy, mh - 1);
+            var weight = (int)((fy - y0) * one);
+            var upper = mask.AsSpan(y0 * mw, mw);
+            var lower = mask.AsSpan(Math.Min(y0 + 1, mh - 1) * mw, mw);
+            var output = _alpha.AsSpan(y * w, w);
+            for (var x = 0; x < output.Length; x++)
             {
-                var fx = Math.Max(0, (x + 0.5) * mw / w - 0.5);
-                int x0 = Math.Min((int)fx, mw - 1), x1 = Math.Min(x0 + 1, mw - 1);
-                var tx = fx - x0;
-                var top = mask[y0 * mw + x0] + (mask[y0 * mw + x1] - mask[y0 * mw + x0]) * tx;
-                var bottom = mask[y1 * mw + x0] + (mask[y1 * mw + x1] - mask[y1 * mw + x0]) * tx;
-                var value = (top + (bottom - top) * ty) / 255.0;
-                // Soft edge: below 0.3 is background, above 0.7 is person, smooth in between.
-                var t = Math.Clamp((value - 0.3) / 0.4, 0, 1);
-                _alpha[y * w + x] = (byte)(t * t * (3 - 2 * t) * 255);
+                var (left, right, tx) = columns[x];
+                var top = upper[left] * (one - tx) + upper[right] * tx;
+                var bottom = lower[left] * (one - tx) + lower[right] * tx;
+                output[x] = SoftEdge[(top * (one - weight) + bottom * weight + one * one / 2) >> 16];
             }
-        }
+        });
     }
+
+    /// <summary>Half the processors at most: MoonCam shares the computer with OBS and the video call.</summary>
+    private static readonly ParallelOptions Rows = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
 
     /// <summary>A strong blur: average 8x8 blocks, blur the small picture twice, then scale back up.</summary>
     private VideoFrame Blurred(VideoFrame frame)

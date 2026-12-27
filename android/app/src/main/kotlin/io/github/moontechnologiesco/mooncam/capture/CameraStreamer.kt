@@ -17,6 +17,8 @@ import android.media.MediaFormat
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.Log
 import android.util.Range
 import android.util.Size
 import android.view.Surface
@@ -39,6 +41,9 @@ interface StreamerListener {
     fun onCameraBusy()
     fun onCameraResumed()
     fun onSendFailed(error: IOException)
+
+    /** The phone got hotter or cooler and the picture was adapted; at CRITICAL the camera rests. */
+    fun onHeatChanged(level: HeatLevel)
 }
 
 /**
@@ -46,7 +51,8 @@ interface StreamerListener {
  *
  * The camera renders straight into the encoder's input surface, so frames never touch the CPU. Encoded units
  * go to a small send queue drained by its own thread: if the network falls behind, the queue is emptied and
- * a key frame requested — old video is worse than missing video (docs/architecture.md §6).
+ * a key frame requested — old video is worse than missing video (docs/architecture.md §6). The bitrate follows
+ * the network ([BitrateController]) and the phone's temperature limits size, frame rate and bitrate ([ThermalPolicy]).
  */
 class CameraStreamer(
     private val context: Context,
@@ -64,7 +70,10 @@ class CameraStreamer(
     private var inputSurface: Surface? = null
     private var camera: CameraDevice? = null
     private var session: CameraCaptureSession? = null
-    private var current: StreamRequest? = null
+    private var wanted: StreamRequest? = null // what the computer asked for
+    private var current: StreamRequest? = null // what is running: wanted, limited by the phone's temperature
+    private val thermal = ThermalMonitor(context, handler, ::onHeatChanged)
+    private var bitrate: BitrateController? = null
     @Volatile private var waitingForKeyFrame = true
 
     // Light and image adjustments from the computer; they survive camera switches during the session.
@@ -90,7 +99,7 @@ class CameraStreamer(
             val request = current ?: return
             if (cameraTaken && catalog.resolve(request.cameraId)?.first == cameraId) {
                 listener.onCameraResumed()
-                start(request)
+                begin(request)
             }
         }
     }
@@ -100,22 +109,73 @@ class CameraStreamer(
     }
 
     fun start(request: StreamRequest) = handler.post {
-        if (request == current && camera != null) return@post // already streaming exactly this
+        wanted = request
+        thermal.start()
+        if (thermal.level != HeatLevel.COOL) listener.onHeatChanged(thermal.level)
+        applyWanted()
+    }
+
+    private fun onHeatChanged(level: HeatLevel) {
+        Log.i(TAG, "Heat level: $level")
+        segmenter?.maxFps = ThermalPolicy.maskFps(level)
+        listener.onHeatChanged(level)
+        applyWanted()
+    }
+
+    /** Runs what the computer asked for as far as the phone's temperature allows, or rests the camera. */
+    private fun applyWanted() {
+        val request = ThermalPolicy.limit(wanted ?: return, thermal.level)
+        if (request == null) {
+            generation++
+            current = null
+            closeCapture()
+            return
+        }
+        val running = current
+        val device = camera
+        val captureSession = session
+        if (running != null && device != null && captureSession != null && encoder != null &&
+            running.copy(fps = request.fps, bitrateBps = request.bitrateBps) == request && request.fps <= running.fps) {
+            // Same picture, less work: no need to restart the camera.
+            current = request
+            repeatingFps = minOf(repeatingFps, request.fps)
+            bitrate = BitrateController(request.bitrateBps, SystemClock::elapsedRealtime)
+            setBitrate(request.bitrateBps)
+            applyRepeating(device, captureSession)
+            return
+        }
+        begin(request)
+    }
+
+    private fun begin(request: StreamRequest) {
+        if (request == current && camera != null) return // already streaming exactly this
         closeCapture()
         val gen = ++generation
         current = request
         cameraTaken = false
-        val (logicalId, physicalId) = catalog.resolve(request.cameraId) ?: return@post
+        val (logicalId, physicalId) = catalog.resolve(request.cameraId) ?: return
         val size = closestSize(catalog.characteristics(physicalId ?: logicalId), request)
         val supported = supportedByEncoder(size, request)
         if (!startEncoder(size, supported)) {
-            markTaken() // the encoder is unavailable (another app may hold it); retried on the next start
-            return@post
+            listener.onCameraBusy() // the encoder is unavailable (another app may hold it)
+            retryLater(gen)
+            return
         }
         openCamera(gen, logicalId, physicalId, supported.fps)
     }
 
+    /** The encoder failed: start again shortly, unless something else was asked meanwhile. */
+    private fun retryLater(gen: Int) {
+        handler.postDelayed({
+            if (gen != generation) return@postDelayed
+            listener.onCameraResumed()
+            applyWanted()
+        }, RETRY_MS)
+    }
+
     fun stop() = handler.post {
+        thermal.stop()
+        wanted = null
         generation++
         current = null
         closeCapture()
@@ -135,17 +195,28 @@ class CameraStreamer(
     fun setBackground(on: Boolean) = handler.post {
         if (on == background) return@post
         background = on
+        closeMaskReader()
         if (!on) {
             segmenter?.release()
             segmenter = null
         }
         val request = current ?: return@post
         current = null // force a real restart with the new outputs
-        start(request)
+        begin(request)
     }
 
     fun requestKeyFrame() = handler.post {
-        encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+        setEncoderParameter(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+    }
+
+    private fun setBitrate(bitsPerSecond: Int) = setEncoderParameter(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitsPerSecond)
+
+    private fun setEncoderParameter(key: String, value: Int) {
+        try {
+            encoder?.setParameters(Bundle().apply { putInt(key, value) })
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "The encoder ignored $key", e) // it is failing; its error callback restarts it
+        }
     }
 
     fun release() {
@@ -191,7 +262,7 @@ class CameraStreamer(
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, request.bitrateBps)
             setInteger(MediaFormat.KEY_FRAME_RATE, request.fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2) // the computer asks for one when it needs it sooner
             setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0) // B-frames add a frame of delay
             setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
             setInteger(MediaFormat.KEY_LATENCY, 1)
@@ -210,6 +281,7 @@ class CameraStreamer(
             throw e
         }
         encoder = codec
+        bitrate = BitrateController(request.bitrateBps, SystemClock::elapsedRealtime)
         waitingForKeyFrame = true
         startSender()
     }
@@ -342,8 +414,12 @@ class CameraStreamer(
             if (waitingForKeyFrame && !frame.isKeyFrame) return
             waitingForKeyFrame = false
         }
-        if (queue.offer(frame)) return
-        // The network is behind: drop the backlog and resynchronise on the next key frame.
+        if (queue.offer(frame)) {
+            if (queue.size <= 1) bitrate?.onFlowing()?.let(::setBitrate)
+            return
+        }
+        // The network is behind: send less, drop the backlog and resynchronise on the next key frame.
+        bitrate?.onCongested()?.let(::setBitrate)
         queue.clear()
         if (essential) queue.offer(frame)
         waitingForKeyFrame = true
@@ -371,9 +447,19 @@ class CameraStreamer(
             .minByOrNull { it.width } ?: sizes.filter { it.width >= PersonSegmenter.WIDTH }.minByOrNull { it.width * it.height }
             ?: return null
         val seg = segmenter ?: runCatching { PersonSegmenter(context) { frame -> sendMask(frame) } }
-            .onFailure { android.util.Log.w("MoonCamStreamer", "Segmenter unavailable", it) }
-            .getOrNull()?.also { segmenter = it } ?: return null
+            .onFailure { Log.w(TAG, "Segmenter unavailable", it) }
+            .getOrNull()?.also {
+                it.maxFps = ThermalPolicy.maskFps(thermal.level)
+                segmenter = it
+            } ?: return null
         return seg.createReader(size.width, size.height).also { maskReader = it }
+    }
+
+    /** Closed on the segmenter's own thread: it may be reading a picture from it right now. */
+    private fun closeMaskReader() {
+        val reader = maskReader ?: return
+        maskReader = null
+        segmenter?.closeReader(reader) ?: reader.close()
     }
 
     private fun closeCapture() {
@@ -381,8 +467,7 @@ class CameraStreamer(
         session = null
         camera?.close()
         camera = null
-        maskReader?.close()
-        maskReader = null
+        closeMaskReader()
         encoder?.let {
             runCatching { it.stop() }
             it.release()
@@ -399,6 +484,7 @@ class CameraStreamer(
         override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit // input comes from the surface
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+            if (codec !== encoder) return // a late callback from an encoder that was already released
             val buffer = codec.getOutputBuffer(index)
             val data = ByteArray(info.size)
             buffer?.apply {
@@ -417,12 +503,21 @@ class CameraStreamer(
             }
         }
 
-        override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) = listener.onCameraBusy()
+        override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
+            if (codec !== encoder) return
+            Log.w(TAG, "The encoder failed; restarting it", e)
+            val gen = ++generation
+            closeCapture()
+            listener.onCameraBusy()
+            retryLater(gen)
+        }
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
     }
 
     private companion object {
+        const val TAG = "MoonCamStreamer"
         const val QUEUE_CAPACITY = 6
+        const val RETRY_MS = 1_500L
     }
 }

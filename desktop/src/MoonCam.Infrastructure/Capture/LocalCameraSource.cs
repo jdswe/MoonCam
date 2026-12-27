@@ -4,7 +4,7 @@ using MoonCam.Core.Media;
 namespace MoonCam.Infrastructure.Capture;
 
 /// <summary>
-/// Reads one of the computer's own cameras with ffmpeg (V4L2) as raw I420 at 1280x720, 30 fps, so MoonCam can
+/// Reads one of the computer's own cameras with ffmpeg (V4L2 on Linux, DirectShow on Windows) as raw I420 at 1280x720, 30 fps, so MoonCam can
 /// take photos and record videos — with shapes, filters and blur — when no phone is connected.
 /// </summary>
 public sealed class LocalCameraSource : IAsyncDisposable
@@ -21,18 +21,22 @@ public sealed class LocalCameraSource : IAsyncDisposable
         _reader = Task.Run(() => ReadLoopAsync(onFrame, onEnded));
     }
 
-    public static IReadOnlyList<string> Arguments(string device) =>
+    public static IReadOnlyList<string> Arguments(string device) => Arguments(device, OperatingSystem.IsWindows());
+
+    internal static IReadOnlyList<string> Arguments(string device, bool directShow) =>
     [
         "-hide_banner", "-loglevel", "error",
         // MJPEG: uncompressed 720p over USB 2 only reaches about 10 pictures a second.
-        "-f", "v4l2", "-input_format", "mjpeg", "-framerate", "30", "-video_size", $"{Width}x{Height}", "-i", device,
+        .. directShow
+            ? (string[])["-f", "dshow", "-rtbufsize", "64M", "-framerate", "30", "-video_size", $"{Width}x{Height}", "-i", $"video={device}"]
+            : ["-f", "v4l2", "-input_format", "mjpeg", "-framerate", "30", "-video_size", $"{Width}x{Height}", "-i", device],
         "-vf", $"scale={Width}:{Height}:force_original_aspect_ratio=increase,crop={Width}:{Height}",
         "-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1",
     ];
 
     public static LocalCameraSource Start(string device, Action<VideoFrame> onFrame, Action<string>? onEnded = null)
     {
-        var info = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo("ffmpeg") { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in Arguments(device))
             info.ArgumentList.Add(arg);
         var process = Process.Start(info) ?? throw new IOException("Could not start ffmpeg.");

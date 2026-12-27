@@ -71,7 +71,7 @@
                                     <Button Classes="primary" Content="Install" Command="{Binding InstallComponentsCommand}"
                                             IsEnabled="{Binding !IsInstalling}" />
                                     <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
-                                               Text="Ubuntu asks for your password in its own window. MoonCam never sees it." />
+                                               Text="{Binding InstallHint}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
