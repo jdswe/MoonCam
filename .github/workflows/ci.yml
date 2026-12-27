@@ -40,7 +40,7 @@ jobs:
       - name: Build
         run: dotnet build desktop/MoonCam.slnx --configuration Release
       - name: Test
-        run: dotnet test desktop/MoonCam.slnx --configuration Release --no-build --blame-hang-timeout 2m
+        run: dotnet test desktop/MoonCam.slnx --configuration Release --no-build --blame-hang-timeout 2m --logger "console;verbosity=normal"
       - name: Build the Windows package
         shell: pwsh
         run: packaging/windows/build-zip.ps1 0.7.0

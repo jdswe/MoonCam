@@ -122,7 +122,8 @@ public class MainWindowSnapshotTests
         MoonCam.Core.Setup.ISystemSetup? setup = null, IVirtualCameraProvider? cameras = null)
     {
         var controller = new StreamController(TimeProvider.System, () => new NullDecoder(), port: 0, wifi: wifi);
-        var vm = new MainViewModel(controller, cameras ?? new NoVirtualCameras(), setup ?? new MissingDriverSetup());
+        var vm = new MainViewModel(controller, cameras ?? new NoVirtualCameras(), setup ?? new MissingDriverSetup(),
+            action => Dispatcher.UIThread.Post(action)); // as in the app: its timers must not touch the window from their own thread
         var window = new MainWindow { DataContext = vm, Width = 1080, Height = 800 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
