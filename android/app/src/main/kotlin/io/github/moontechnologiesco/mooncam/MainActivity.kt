@@ -68,9 +68,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 LaunchedEffect(computers, state, autoConnect, hasCameraPermission, pendingRequest) {
-                    if (!autoConnect || state != StreamingState.Idle || !hasCameraPermission || pendingRequest != null) return@LaunchedEffect
+                    if (!autoConnect || !state.mayAutoConnect || !hasCameraPermission || pendingRequest != null) return@LaunchedEffect
                     computers.firstOrNull { it.paired != null && it.nearby != null }?.let {
-                        autoConnect = false
                         startStreaming(it.target())
                     }
                 }
@@ -135,7 +134,10 @@ class MainActivity : ComponentActivity() {
         if (ready) startStreaming(target) else requestPermissions(target)
     }
 
-    private fun startStreaming(target: LinkTarget) = StreamingService.start(this, target)
+    private fun startStreaming(target: LinkTarget) {
+        autoConnect = false // once per opening: a Disconnect on the computer must not be undone at once
+        StreamingService.start(this, target)
+    }
 
     private fun requestPermissions(then: LinkTarget? = null) {
         afterGrant = then

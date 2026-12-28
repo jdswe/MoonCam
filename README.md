@@ -67,10 +67,11 @@ already open when you started MoonCam for the first time, restart OBS.
 | Front, back, ultra-wide and telephoto lenses; 480p–1080p, 30/60 fps, quality presets | ✅ |
 | Phone flashlight, brightness and autofocus or manual focus, from the computer | ✅ new in 0.5 |
 | Picture shapes: 16:9, 4:3, square, circle, vertical 9:16, cinema 21:9, rounded corners | ✅ new in 0.5 |
-| Background blur, six built-in backgrounds and your own pictures (MediaPipe on the phone) | ✅ new in 0.6 |
+| Soft or strong background blur, 13 built-in backgrounds (white wall, studio, rooms out of focus…) and your own pictures (MediaPipe on the phone) | ✅ better in 0.7 |
+| Zoom up to 4×, framing with the mouse, and mirror | ✅ new in 0.7 |
 | Camera mode: photos (JPEG) and videos with sound (MP4) in Pictures/MoonCam and Videos/MoonCam | ✅ new in 0.6 |
 | Colour filters (vivid, warm, cool, black and white, noir, sepia, fade) and a framing grid | ✅ new in 0.6 |
-| The computer's own camera when no phone is connected | ✅ new in 0.6 |
+| The computer's own camera, also while a phone is connected | ✅ better in 0.7 |
 | Hand gestures (for example, a photo when you show your palm) | 🚧 next |
 | Camera rests while nobody watches and wakes in about a second | ✅ |
 | Automatic reconnection, late frames dropped instead of growing delay | ✅ |
@@ -154,6 +155,9 @@ USB o por Wi-Fi. La imagen aparece como la cámara **"MoonCam"** y el sonido com
 cancelación de ruido) en OBS, Discord, Zoom, Meet y el navegador. Todo es local: sin nube, sin cuenta, sin telemetría.
 En Windows, por ahora, solo la cámara: el micrófono del teléfono funciona en Linux.
 
+También puedes acercar la imagen (zoom), verla en espejo, desenfocar el fondo o cambiarlo por una pared blanca, un estudio
+o una foto tuya, y usar la cámara del propio computador.
+
 **Instalar en Windows 10/11:** descarga [`mooncam-windows-x64.zip`](https://github.com/jdswe/MoonCam/releases/latest/download/mooncam-windows-x64.zip),
 descomprímelo y abre `mooncam.exe`. Si falta FFmpeg o adb, MoonCam los instala con un botón.
 
@@ -167,6 +171,9 @@ curl -fLO https://github.com/jdswe/MoonCam/releases/latest/download/mooncam-linu
 
 **Instalar en el teléfono:** escanea el código QR de la [página web](https://jdswe.github.io/MoonCam/#download) o
 descarga [`mooncam-android.apk`](https://github.com/jdswe/MoonCam/releases/latest/download/mooncam-android.apk).
+
+**Si vienes de la 0.6.1 o anterior en Android:** desinstala MoonCam del teléfono una vez, instala la nueva y vuelve a
+emparejar. La firma de la app cambió y Android no la reemplaza por sí solo; las siguientes se actualizan normalmente.
 
 **Conectar:** por USB, activa la *depuración USB*, conecta el cable y pulsa **Connect via USB**. Por Wi-Fi, pulsa
 **Pair** en el computador y confirma el código de seis dígitos en el teléfono.

@@ -26,6 +26,8 @@ public sealed class VideoPipeline : IAsyncDisposable
     private ImmutableArray<IVideoSink> _sinks = [];
     private readonly FrameShaper _shaper = new();
     private readonly FrameFilter _filter = new();
+    private readonly FrameZoomer _zoomer = new();
+    private PictureView _view = PictureView.Whole; // guarded by _effectsLock
     private readonly Lock _effectsLock = new();
     private volatile int _filterKind; // FilterKind
     private volatile int _shape; // FrameShape
@@ -56,6 +58,13 @@ public sealed class VideoPipeline : IAsyncDisposable
         set => _shape = (int)value;
     }
 
+    /// <summary>Zoom, position and mirror, for the phone's camera and the computer's alike.</summary>
+    public PictureView View
+    {
+        get { lock (_effectsLock) return _view; }
+        set { lock (_effectsLock) _view = value; }
+    }
+
     /// <summary>Blurs or replaces the background behind the person (needs masks from the phone).</summary>
     public BackgroundCompositor Background { get; } = new();
 
@@ -68,23 +77,27 @@ public sealed class VideoPipeline : IAsyncDisposable
 
     /// <summary>
     /// Sends an already decoded picture (for example from the computer's own camera) through the same effects
-    /// to every sink. Effects keep one buffer each, so the decoder and this method never run them at once.
+    /// to every sink.
     /// </summary>
     public void PushPicture(VideoFrame picture)
     {
-        var output = Process(picture);
-        foreach (var sink in _sinks)
-            Deliver(sink, output);
+        Interlocked.Increment(ref _decoded);
+        Show(picture);
     }
 
-    /// <summary>Background, then filter, then shape: what apps, photos and recordings receive.</summary>
-    private VideoFrame Process(VideoFrame picture)
+    /// <summary>
+    /// Zoom, background (which stays still while zooming), filter, shape, then every sink. Effects reuse one buffer each, so while the source
+    /// changes the decoder and the computer's camera take turns until the sinks are done with it.
+    /// </summary>
+    private void Show(VideoFrame picture)
     {
         lock (_effectsLock)
         {
-            var output = Background.Apply(picture);
+            var output = Background.Apply(_zoomer.Apply(picture, _view), _view);
             output = _filter.Apply(output, Filter);
-            return _shaper.Apply(output, Shape);
+            output = _shaper.Apply(output, Shape);
+            foreach (var sink in _sinks)
+                Deliver(sink, output);
         }
     }
 
@@ -170,9 +183,7 @@ public sealed class VideoPipeline : IAsyncDisposable
             foreach (var picture in pictures)
             {
                 Interlocked.Increment(ref _decoded);
-                var shaped = Process(picture);
-                foreach (var sink in _sinks)
-                    Deliver(sink, shaped);
+                Show(picture);
                 _decoder.Recycle(picture); // sinks never keep a frame, so its buffer can carry the next one
             }
         }

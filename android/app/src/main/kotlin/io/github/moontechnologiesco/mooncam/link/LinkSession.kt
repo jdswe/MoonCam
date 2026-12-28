@@ -161,6 +161,9 @@ class LinkSession(private val context: Context, target: LinkTarget) {
             val wifi = (target as? LinkTarget.WiFi)?.takeIf { it.isPairing }
                 ?: throw ProtocolException("The computer asked to pair on a connection that cannot pair.")
             pair(wifi, connection.desktopFingerprint!!, welcome.serverName, reader, writer)
+        } else if ((target as? LinkTarget.WiFi)?.isPairing == true) {
+            // Older computers let a phone they remember in without codes, but then this phone never learns whom to trust.
+            throw RejectedException(context.getString(R.string.pairing_remembered))
         }
         StreamingStatus.update(StreamingState.Connected(welcome.serverName))
         val pinned = (this.target as? LinkTarget.WiFi)?.desktopFingerprintHex

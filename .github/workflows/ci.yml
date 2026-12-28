@@ -106,10 +106,11 @@ jobs:
         with:
           path: artifacts
       - name: Check that phones can update in place
-        # Android refuses an update signed with another key. This is the certificate of every APK since v0.4.0;
-        # if this fails, DEBUG_KEYSTORE_BASE64 holds a different key.
+        # Android refuses an update signed with another key. This is the certificate of every APK since v0.7.0
+        # (older ones, signed with a lost key, must be uninstalled once); if this fails, DEBUG_KEYSTORE_BASE64 holds
+        # a different key.
         env:
-          PUBLISHED: 17a756e062317664c5e8955096fadd339fbc4c6c654e534d16008bb040ebec8b
+          PUBLISHED: 15860111ced0a3c91f140259459a6314a1ac51f27940b94d99957768aeacd0d2
         run: |
           apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)"
           "$apksigner" verify --print-certs artifacts/mooncam-android/*.apk | tee certs.txt
@@ -124,4 +125,5 @@ jobs:
           cp artifacts/mooncam-deb/*.deb release/mooncam-linux-amd64.deb
           cp artifacts/mooncam-android/*.apk release/mooncam-android.apk
           cp artifacts/mooncam-windows/*.zip release/mooncam-windows-x64.zip
+          (cd release && sha256sum * > SHA256SUMS)
           gh release create "$TAG" release/* --verify-tag --title "MoonCam ${TAG#v}" --generate-notes

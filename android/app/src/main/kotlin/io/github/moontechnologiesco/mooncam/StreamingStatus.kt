@@ -31,6 +31,12 @@ sealed interface StreamingState {
 
     /** Something is running, so the screen offers Stop instead of ways to connect. */
     val isActive: Boolean get() = this !is Idle && this !is Rejected && this !is Failed && this !is Disconnected
+
+    /**
+     * Opening the app may connect on its own. Also after the computer ended the last connection (MoonCam was closed
+     * there), but not when it refused or forgot this phone: that needs the person.
+     */
+    val mayAutoConnect: Boolean get() = this is Idle || (this is Disconnected && !unpaired)
 }
 
 /** Single source of truth for the streaming state, shared by the service and the UI. */

@@ -30,6 +30,24 @@ public class CaptureTests
     }
 
     [Fact]
+    public void A_camera_held_by_another_app_is_explained_in_plain_words()
+    {
+        // What ffmpeg prints on Windows when OBS already has the camera open.
+        var text = LocalCameraSource.Explain("[in#0/dshow @ 000002a5e641e880] Error during demuxing: I/O error");
+
+        Assert.Contains("Another app is using", text);
+        Assert.DoesNotContain("demuxing", text);
+        Assert.False(LocalCameraSource.IsBusy("Could not set video options"));
+    }
+
+    [Fact]
+    public void A_camera_without_720p_is_asked_for_its_own_format()
+    {
+        Assert.Contains("-video_size", LocalCameraSource.Arguments("Webcam", directShow: true));
+        Assert.DoesNotContain("-video_size", LocalCameraSource.Arguments("Webcam", directShow: true, anyFormat: true));
+    }
+
+    [Fact]
     public void FFmpeg_9_gets_no_queue_option_because_it_refuses_it()
     {
         Assert.Contains("-thread_queue_size", Recorder.Arguments(640, 360, "default", "/tmp/x.mp4"));

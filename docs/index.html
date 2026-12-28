@@ -76,12 +76,17 @@
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/><rect x="2.5" y="3" width="19" height="18" rx="3" stroke-dasharray="3 3"/></svg></span>
           <h3>Backgrounds</h3>
-          <p>Blur what is behind you, pick one of the built-in backgrounds, or add your own pictures. Your phone finds you; the computer paints the rest.</p>
+          <p>Blur what is behind you a little or a lot, pick a white wall, a studio or a room out of focus, or add your own pictures. Your phone finds you; the computer paints the rest.</p>
         </div>
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="4"/><path d="M4 8h3l2-3h6l2 3h3v11H4z"/></svg></span>
           <h3>Photos and video</h3>
           <p>Camera mode adds a shutter and a record button. Photos go to Pictures, videos with sound to Videos. No phone? Use the computer's own camera.</p>
+        </div>
+        <div class="card">
+          <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg></span>
+          <h3>Zoom and mirror</h3>
+          <p>Turn the mouse wheel over the picture to come closer, drag to move the framing, and flip left and right. Works with both cameras.</p>
         </div>
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 7l5 2M12 12l7 1M12 17l5-1"/></svg></span>
@@ -194,10 +199,12 @@
             <tr><td>Lens, resolution, frame rate and quality choice</td><td class="yes">Ready</td></tr>
             <tr><td>Flashlight, brightness and focus from the computer</td><td class="yes">Ready</td></tr>
             <tr><td>Picture shapes: 16:9, 4:3, square, circle, 9:16, 21:9, rounded</td><td class="yes">Ready</td></tr>
-            <tr><td>Background blur, built-in backgrounds and your own pictures</td><td class="yes">Ready</td></tr>
+            <tr><td>Background blur (soft or strong), built-in backgrounds and your own pictures</td><td class="yes">Ready</td></tr>
             <tr><td>Photos and video recording, with a camera mode</td><td class="yes">Ready</td></tr>
             <tr><td>Colour filters and a framing grid</td><td class="yes">Ready</td></tr>
-            <tr><td>The computer's own camera when no phone is connected</td><td class="yes">Ready</td></tr>
+            <tr><td>The computer's own camera, also while a phone is connected</td><td class="yes">Ready</td></tr>
+            <tr><td>Zoom, framing and mirror</td><td class="yes">Ready</td></tr>
+            <tr><td>Framing that follows your face</td><td class="no">Planned</td></tr>
             <tr><td>Hand gestures (for example, a photo when you show your palm)</td><td class="part">Next</td></tr>
             <tr><td>Stronger noise suppression (RNNoise) and lip sync</td><td class="part">In progress</td></tr>
             <tr><td>Hardware video decoding to save CPU</td><td class="part">In progress</td></tr>
@@ -215,11 +222,15 @@
       <h2>What's new</h2>
       <div class="releases">
         <article class="card release">
-          <header><h3>0.7.0 <span class="latest">Latest</span></h3><time datetime="2026-12-26">December 26, 2026</time></header>
+          <header><h3>0.7.0 <span class="latest">Latest</span></h3><time datetime="2026-12-27">December 27, 2026</time></header>
           <ul>
             <li>MoonCam for Windows 10 and 11: the phone's picture appears as the camera "MoonCam" in OBS and other apps.</li>
             <li>The phone watches its temperature. It lowers the frame rate and quality in steps, and rests the camera before the phone freezes.</li>
             <li>When the connection is slow, quality adapts instead of piling up delay, and the camera recovers by itself if the encoder fails.</li>
+            <li>Backgrounds look more natural: your outline follows the picture itself, holes in the face are filled, and the colour of the old room no longer glows around you. New: white, white studio, sunlit white wall, cream, light grey and two rooms out of focus, plus soft or strong blur.</li>
+            <li>Zoom up to 4×, move the framing with the mouse, and mirror the picture.</li>
+            <li>You choose the camera: with the computer's camera selected, a connected phone rests and no longer takes over. If another app is using that camera, MoonCam says so instead of leaving an old picture.</li>
+            <li>Fixed: a phone that had forgotten the computer was let in without saving the pairing, and asked to pair again every time. Unpair now asks first.</li>
             <li>Fixed: recording did not work with FFmpeg 9, and failed without saying so. Closing MoonCam now finishes the video being recorded.</li>
           </ul>
         </article>
@@ -275,6 +286,8 @@
       <details><summary>Which apps can use MoonCam?</summary><p>Any app that can use a webcam: OBS Studio, Discord, Zoom, Google Meet and Teams in the browser, Firefox, Chrome and more. Choose "MoonCam" in the app's settings and, on Linux, "MoonCam Microphone". On Windows, 32-bit apps and some apps from the Microsoft Store, such as Camera, do not see it.</p></details>
       <details><summary>Do I need the internet?</summary><p>Only to download MoonCam. After that, the phone and the computer talk directly over the cable or your own Wi-Fi.</p></details>
       <details><summary>Why does Android warn me when I install the app?</summary><p>The app is downloaded from this project's GitHub releases instead of Google Play, so Android asks you to allow installs from your browser. The source code is public.</p></details>
+      <details><summary>Android says the update is not compatible or conflicts with the installed app</summary><p>From 0.7.0 the Android app is signed with a new key, and Android does not replace an app signed with another one. If you have 0.6.1 or older, uninstall MoonCam from the phone once, install the new version and pair again. Later updates install normally.</p></details>
+      <details><summary>The computer's camera does not start</summary><p>Only one app can use it at a time. Close it in OBS, Zoom or Teams, or choose the "MoonCam" camera there, and then select the computer's camera in MoonCam again.</p></details>
       <details><summary>The camera does not appear in my app</summary><p>Open MoonCam: the setup panel shows what is missing and installs it with one click. MoonCam has to be opened once for the camera to exist. Then reopen the app that should use the camera.</p></details>
       <details><summary>How do I turn noise cancellation on or off?</summary><p>In MoonCam on the computer, use the <b>Noise cancellation</b> switch under Microphone. It takes effect at once, even during a call, and apps keep using "MoonCam Microphone".</p></details>
       <details><summary>Where are my photos and videos?</summary><p>In your Pictures/MoonCam and Videos/MoonCam folders. In MoonCam, "Open photos and videos" opens them. Photos and videos include the shape, filter and background you chose.</p></details>

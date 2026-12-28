@@ -15,6 +15,7 @@ proves it works. Platforms: **Android** (phone) and, on the computer, **Linux / 
 | **6. Gestures** | Hands-free control | MediaPipe gestures: privacy curtain, mute, switch camera, reactions |
 | **7. Windows** 🚧 | MoonCam on Windows | *v0.7: app, USB, Wi-Fi and the "MoonCam" camera, verified with FFmpeg's DirectShow capture and a simulated phone. Next: signed downloads, 32-bit and Store apps, the phone's microphone.* |
 | **Cool phone** 🚧 | Hours of streaming without overheating | *v0.7: heat levels, adaptive bitrate, optimised release build. Next: measure a long session on a real phone.* |
+| **Follow me** | Framing that follows your face | The zoomed picture keeps the person centred without jumps. *v0.7 has zoom, framing by hand and mirror.* |
 | Later | More platforms | macOS virtual devices (see architecture §10) |
 
 ## Stage 1 — "First light" in detail

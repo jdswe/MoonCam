@@ -47,8 +47,9 @@
                 <TextBlock DockPanel.Dock="Bottom" Classes="muted mono" FontSize="10.5" Opacity="0.7"
                            Text="Local only · no cloud · no telemetry" Margin="4,12,0,0" />
 
-                <ScrollViewer>
-                    <StackPanel>
+                <!-- The scroll bar runs in the sidebar's own margin, not over the controls -->
+                <ScrollViewer Margin="0,0,-15,0">
+                    <StackPanel Margin="0,0,15,0">
                         <!-- Setup assistant: shown until everything MoonCam needs is installed -->
                         <StackPanel IsVisible="{Binding !IsSetupComplete}">
                             <TextBlock Classes="section" Text="REPAIR SETUP" />
@@ -175,6 +176,28 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
 
+                        <TextBlock Classes="section" Text="ZOOM" />
+                        <Border Classes="glass">
+                            <StackPanel Spacing="6">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="{Binding ZoomText}" />
+                                    <TextBlock Text="Zoom" FontSize="13" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <Slider Minimum="1" Maximum="{Binding MaxZoom}" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                                        Value="{Binding Zoom}" ToolTip.Tip="Or turn the mouse wheel over the picture" />
+                                <StackPanel Spacing="6" IsVisible="{Binding IsZoomed}">
+                                    <TextBlock Text="Left – right" Classes="muted" FontSize="12" />
+                                    <Slider Minimum="-1" Maximum="1" Value="{Binding PanX}" />
+                                    <TextBlock Text="Up – down" Classes="muted" FontSize="12" />
+                                    <Slider Minimum="-1" Maximum="1" Value="{Binding PanY}" />
+                                    <TextBlock Text="Or drag the picture to move it." Classes="muted" FontSize="12" />
+                                    <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            Content="Show the whole picture" Command="{Binding ResetViewCommand}" />
+                                </StackPanel>
+                                <ToggleSwitch Content="Mirror" IsChecked="{Binding IsMirrored}" ToolTip.Tip="Swaps left and right, like a mirror. Text in the picture reads backwards." />
+                            </StackPanel>
+                        </Border>
+
                         <TextBlock Classes="section" Text="BACKGROUND" />
                         <Border Classes="glass">
                             <StackPanel Spacing="8">
@@ -299,6 +322,7 @@
                                 <TextBlock Text="2  Connect the phone with a USB cable" Classes="muted" FontSize="12.5" />
                                 <TextBlock Text="3  Press Connect via USB and allow MoonCam on the phone" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
                                 <TextBlock Text="Or pair once over Wi-Fi: after that the phone connects by itself." Classes="muted" FontSize="12" Opacity="0.85" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock Text="No phone? Choose this computer's camera in Photos and video." IsVisible="{Binding HasComputerCameras}" Classes="muted" FontSize="12" Opacity="0.85" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

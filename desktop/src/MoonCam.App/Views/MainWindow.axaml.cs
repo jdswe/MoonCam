@@ -8,6 +8,7 @@ namespace MoonCam.App.Views;
 public sealed partial class MainWindow : Window
 {
     private const double ResizeBorder = 6;
+    private Point? _dragFrom;
 
     public MainWindow()
     {
@@ -31,9 +32,36 @@ public sealed partial class MainWindow : Window
         };
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is MainViewModel vm)
-                vm.PickImage = PickImageAsync;
+            if (DataContext is not MainViewModel vm)
+                return;
+            vm.PickImage = PickImageAsync;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.IsLive) && !vm.IsLive)
+                    Preview.Clear();
+            };
         };
+        PreviewFrame.PointerWheelChanged += (_, e) =>
+        {
+            if (DataContext is MainViewModel { IsLive: true } vm)
+                vm.ZoomBy(e.Delta.Y);
+        };
+        // Drag the zoomed picture to move it.
+        PreviewFrame.PointerPressed += (_, e) =>
+        {
+            if (DataContext is MainViewModel { IsLive: true, IsZoomed: true } && e.GetCurrentPoint(PreviewFrame).Properties.IsLeftButtonPressed)
+                _dragFrom = e.GetPosition(PreviewFrame);
+        };
+        PreviewFrame.PointerMoved += (_, e) =>
+        {
+            if (_dragFrom is not { } from || DataContext is not MainViewModel vm)
+                return;
+            var to = e.GetPosition(PreviewFrame);
+            vm.DragBy((to.X - from.X) / PreviewFrame.Bounds.Width, (to.Y - from.Y) / PreviewFrame.Bounds.Height);
+            _dragFrom = to;
+        };
+        PreviewFrame.PointerReleased += (_, _) => _dragFrom = null;
+        PreviewFrame.PointerCaptureLost += (_, _) => _dragFrom = null;
         PreviewFrame.SizeChanged += (_, e) =>
             Preview.SetTargetSize((int)(e.NewSize.Width * RenderScaling), (int)(e.NewSize.Height * RenderScaling));
     }

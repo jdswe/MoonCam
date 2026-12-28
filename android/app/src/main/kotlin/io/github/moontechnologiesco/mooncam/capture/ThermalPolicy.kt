@@ -73,7 +73,7 @@ class ThermalPolicy {
         fun maskFps(level: HeatLevel): Int = when (level) {
             HeatLevel.COOL -> 15
             HeatLevel.WARM -> 10
-            else -> 5 // the computer keeps a mask for one second
+            else -> 8 // fewer than this and the outline trails behind a moving person
         }
 
         private fun scaled(request: StreamRequest, maxFps: Int, factor: Double): Int {

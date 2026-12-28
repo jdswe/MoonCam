@@ -124,6 +124,21 @@ public sealed class WiFiPairingTests : IAsyncDisposable
         await WaitAsync(() => _controller.Pairing!.Store.All.Count == 0 ? "forgotten" : null);
     }
 
+    [Fact]
+    public async Task A_phone_that_forgot_this_computer_compares_codes_again_and_is_not_let_in_silently()
+    {
+        await (await PairAsync()).DisposeAsync();
+        await WaitAsync(() => _controller.Phone is null ? "gone" : null);
+        Assert.Single(_controller.Pairing!.Store.All); // this computer still remembers the phone
+
+        await using (var closed = await WiFiPhone.ConnectAsync(_controller.WiFiPort!.Value, _phoneCertificate))
+            Assert.False((await closed.HelloAsync(pairing: true)).Accepted); // pairing was not opened here
+
+        await WaitAsync(() => _controller.Phone is null ? "gone" : null);
+        await (await PairAsync()).DisposeAsync(); // with codes on both sides
+        Assert.Single(_controller.Pairing!.Store.All);
+    }
+
     /// <summary>A phone that has just paired and stays connected.</summary>
     private async Task<WiFiPhone> PairAsync()
     {
