@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.moontechnologiesco.mooncam"
         minSdk = 29 // Android 10: Opus encoder, microphone direction hints, modern camera APIs
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.7.1"
         // MediaPipe ships native code: phones only (64- and 32-bit ARM), which keeps the APK about 20 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

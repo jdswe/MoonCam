@@ -422,10 +422,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateBackgroundHint();
     }
 
+    private const int PersonPatience = 6; // seconds: the phone's camera restarts when a background is chosen
+    private int _secondsWithoutPerson;
+
+    /// <summary>Says so when a background is chosen and the phone never sends the outline it needs.</summary>
+    private void WatchPerson()
+    {
+        var isWaiting = IsLive && !_controller.IsUsingLocalCamera && !_controller.IsPersonKnown
+            && SelectedBackground?.Mode is not (null or MoonCam.Core.Media.BackgroundMode.None);
+        var before = _secondsWithoutPerson;
+        _secondsWithoutPerson = isWaiting ? before + 1 : 0;
+        if (before >= PersonPatience != _secondsWithoutPerson >= PersonPatience)
+            UpdateBackgroundHint();
+    }
+
     private void UpdateBackgroundHint() => BackgroundHint = SelectedBackground?.Mode is null or MoonCam.Core.Media.BackgroundMode.None
         ? "Blur or replace what is behind you. Your phone finds you in the picture."
         : !IsPhoneConnected || _controller.IsUsingLocalCamera ? "Works with the phone's camera: connect it to see the effect."
-        : _controller.CanSegment ? "Your phone finds you; the computer paints the background."
+        : _controller.CanSegment ? _secondsWithoutPerson < PersonPatience
+            ? "Your phone finds you; the computer paints the background."
+            : "The phone is not sending your outline, so the background cannot change. Update the MoonCam app on the phone, or close it and open it again."
         : "Update the MoonCam app on your phone (0.6 or newer) to use backgrounds.";
 
     partial void OnSelectedBackgroundChanged(BackgroundOption? value) => _ = ApplyBackgroundAsync(value);
@@ -779,6 +795,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void UpdateStats()
     {
+        WatchPerson();
         if (_controller.RecordingStarted is { } started)
         {
             var elapsed = DateTimeOffset.Now - started;

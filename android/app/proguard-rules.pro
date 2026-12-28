@@ -5,6 +5,9 @@
 # MediaPipe calls Java from native code and reads its protobufs by reflection.
 -keep class com.google.mediapipe.** { *; }
 -keep class com.google.protobuf.** { *; }
+# Its logger finds its caller by class name on the stack. Renamed, MediaPipe's first class fails to load and the
+# phone never finds the person ("no caller found on the stack").
+-keep class com.google.common.flogger.** { *; }
 -dontwarn com.google.mediapipe.proto.**
 -dontwarn javax.lang.model.**
 -dontwarn autovalue.shaded.**
