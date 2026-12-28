@@ -122,13 +122,13 @@ cd desktop && dotnet test MoonCam.slnx
 cd android && ./gradlew :protocol:test :app:testDebugUnitTest :app:assembleRelease
 
 # Debian package
-packaging/linux/build-deb.sh 0.7.0
+packaging/linux/build-deb.sh 0.7.1
 ```
 
 ```powershell
 # Windows camera (Visual Studio's C++ tools, or -Zig <zig.exe>) and package
 desktop/native/windows-camera/build.ps1
-packaging/windows/build-zip.ps1 0.7.0
+packaging/windows/build-zip.ps1 0.7.1
 ```
 
 No phone at hand? `FakePhone` streams a test pattern exactly like the app does:

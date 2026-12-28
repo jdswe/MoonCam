@@ -3,7 +3,7 @@ Builds dist/mooncam-windows-x64.zip: MoonCam for 64-bit Windows 10 and 11 with .
 mooncam.exe; nothing needs administrator rights. MoonCam itself offers to install FFmpeg and adb (winget).
 Build the camera first: desktop/native/windows-camera/build.ps1
 #>
-param([string]$Version = '0.7.0')
+param([string]$Version = '0.7.1')
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $camera = "$root\desktop\native\windows-camera\build\mooncam-camera.dll"

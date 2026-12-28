@@ -128,6 +128,9 @@ public sealed class StreamController : IAsyncDisposable
         }
     }
 
+    /// <summary>True while the phone is sending where the person is, which background effects need.</summary>
+    public bool IsPersonKnown => _pipeline?.Background.HasMask == true;
+
     private PictureView _view = PictureView.Whole;
 
     /// <summary>Zoom, position and mirror of the picture apps, photos and recordings receive.</summary>
