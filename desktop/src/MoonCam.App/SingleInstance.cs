@@ -5,7 +5,7 @@ namespace MoonCam.App;
 /// <summary>
 /// One MoonCam per user. A second launch (the icon clicked while MoonCam is already open) asks the running one
 /// to come to the front and exits, instead of fighting it for the camera and the network ports. The lock and
-/// the socket live in $XDG_RUNTIME_DIR, which only this user can enter.
+/// the socket live in $XDG_RUNTIME_DIR (on Windows, %LOCALAPPDATA%), which only this user can enter.
 /// </summary>
 internal sealed class SingleInstance : IDisposable
 {
@@ -31,8 +31,10 @@ internal sealed class SingleInstance : IDisposable
 
     public static SingleInstance Claim()
     {
-        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(runtime) || !Directory.Exists(runtime))
+        var runtime = OperatingSystem.IsWindows()
+            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+        if (string.IsNullOrEmpty(runtime) || !Directory.Exists(runtime))
             return new SingleInstance(isFirst: true); // no private runtime directory: do not guard
 
         var directory = Directory.CreateDirectory(Path.Combine(runtime, "mooncam")).FullName;
@@ -52,7 +54,8 @@ internal sealed class SingleInstance : IDisposable
         File.Delete(socketPath); // left behind by a crash
         var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         listener.Bind(new UnixDomainSocketEndPoint(socketPath));
-        File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         listener.Listen(4);
         return new SingleInstance(isFirst: true, lockFile, listener, socketPath);
     }

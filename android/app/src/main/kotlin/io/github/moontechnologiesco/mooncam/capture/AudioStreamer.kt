@@ -25,7 +25,7 @@ class AudioStreamer(
     private val send: (Frame) -> Unit,
     private val onFailed: (IOException) -> Unit,
 ) {
-    private var record: AudioRecord? = null
+    @Volatile private var record: AudioRecord? = null
     private var thread: Thread? = null
 
     @Volatile private var running = false
@@ -45,13 +45,13 @@ class AudioStreamer(
 
     fun stop() {
         running = false
-        thread?.interrupt()
-        thread = null
-        record?.let {
-            runCatching { it.stop() }
-            it.release()
-        }
+        val recorder = record ?: return
         record = null
+        runCatching { recorder.stop() } // unblocks the read in progress
+        thread?.interrupt()
+        thread?.join(STOP_TIMEOUT_MS) // the microphone may start again at once: the old thread must be gone
+        thread = null
+        recorder.release()
     }
 
     @SuppressLint("MissingPermission") // checked in start()
@@ -70,7 +70,7 @@ class AudioStreamer(
     private fun pump(recorder: AudioRecord) {
         val packet = ByteArray(PACKET_BYTES)
         try {
-            while (running && !Thread.currentThread().isInterrupted) {
+            while (running && record === recorder && !Thread.currentThread().isInterrupted) {
                 var filled = 0
                 while (filled < packet.size) {
                     val read = recorder.read(packet, filled, packet.size - filled)
@@ -80,7 +80,7 @@ class AudioStreamer(
                 send(Messages.audioFrame(packet.copyOf(), SystemClock.elapsedRealtimeNanos() / 1000))
             }
         } catch (e: IOException) {
-            if (running) onFailed(e)
+            if (running && record === recorder) onFailed(e)
         }
     }
 
@@ -88,6 +88,7 @@ class AudioStreamer(
         const val PCM_CODEC = 2 // docs/protocol.md: 2 = PCM signed 16-bit little-endian
         const val SAMPLE_RATE = 48_000
         const val CHANNELS = 1
+        const val STOP_TIMEOUT_MS = 500L
         const val PACKET_BYTES = SAMPLE_RATE / 50 * 2 // 20 ms of 16-bit mono
     }
 }

@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets\mooncam.ico</ApplicationIcon>
     <AssemblyName>mooncam</AssemblyName>
     
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -11,6 +12,9 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
     <!-- System setup helper, run through pkexec. Packages install it root-owned in /usr/libexec/mooncam. -->
+    <!-- The Windows camera, built by desktop/native/windows-camera/build.ps1. -->
+    <None Include="..\..\native\windows-camera\build\mooncam-camera.dll" Link="mooncam-camera.dll" CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('..\..\native\windows-camera\build\mooncam-camera.dll')" />
     <None Include="..\..\..\packaging\linux\mooncam-setup" Link="mooncam-setup" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -25,6 +29,7 @@
     <ProjectReference Include="..\MoonCam.Core\MoonCam.Core.csproj" />
     <ProjectReference Include="..\MoonCam.Infrastructure\MoonCam.Infrastructure.csproj" />
     <ProjectReference Include="..\MoonCam.Platform.Linux\MoonCam.Platform.Linux.csproj" />
+    <ProjectReference Include="..\MoonCam.Platform.Windows\MoonCam.Platform.Windows.csproj" />
   </ItemGroup>
 
 </Project>

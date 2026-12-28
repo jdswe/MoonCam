@@ -11,6 +11,7 @@ import io.github.moontechnologiesco.mooncam.StreamingStatus
 import io.github.moontechnologiesco.mooncam.capture.AudioStreamer
 import io.github.moontechnologiesco.mooncam.capture.CameraCatalog
 import io.github.moontechnologiesco.mooncam.capture.CameraStreamer
+import io.github.moontechnologiesco.mooncam.capture.HeatLevel
 import io.github.moontechnologiesco.mooncam.capture.PersonSegmenter
 import io.github.moontechnologiesco.mooncam.capture.StreamRequest
 import io.github.moontechnologiesco.mooncam.capture.StreamerListener
@@ -146,8 +147,9 @@ class LinkSession(private val context: Context, target: LinkTarget) {
     private fun talk(target: LinkTarget, connection: Connection, onConnected: () -> Unit) {
         val socket = connection.socket
         socket.soTimeout = READ_TIMEOUT_MS // the desktop pings every second
+        socket.sendBufferSize = SEND_BUFFER // a deep buffer would hide a slow network behind growing delay
         val reader = FrameReader(BufferedInputStream(socket.getInputStream()))
-        val writer = FrameWriter(BufferedOutputStream(socket.getOutputStream()))
+        val writer = FrameWriter(BufferedOutputStream(socket.getOutputStream(), OUTPUT_BUFFER))
 
         writer.writePreamble()
         reader.readPreamble()
@@ -159,6 +161,9 @@ class LinkSession(private val context: Context, target: LinkTarget) {
             val wifi = (target as? LinkTarget.WiFi)?.takeIf { it.isPairing }
                 ?: throw ProtocolException("The computer asked to pair on a connection that cannot pair.")
             pair(wifi, connection.desktopFingerprint!!, welcome.serverName, reader, writer)
+        } else if ((target as? LinkTarget.WiFi)?.isPairing == true) {
+            // Older computers let a phone they remember in without codes, but then this phone never learns whom to trust.
+            throw RejectedException(context.getString(R.string.pairing_remembered))
         }
         StreamingStatus.update(StreamingState.Connected(welcome.serverName))
         val pinned = (this.target as? LinkTarget.WiFi)?.desktopFingerprintHex
@@ -167,7 +172,7 @@ class LinkSession(private val context: Context, target: LinkTarget) {
         val catalog = CameraCatalog(context)
         writer.write(Messages.capabilities(CapabilitiesMessage(catalog.list(),
             segmentation = PersonSegmenter.isAvailable(context).takeIf { it })))
-        val streamer = CameraStreamer(context, catalog, writer, Listener(welcome.serverName, socket))
+        val streamer = CameraStreamer(context, catalog, writer, Listener(context, welcome.serverName, socket, writer))
         // Microphone: sent on the same connection. Without the permission the camera still streams.
         val audio = AudioStreamer(context, { frame -> writer.write(frame) }, { socket.close() })
         audio.start()
@@ -184,7 +189,7 @@ class LinkSession(private val context: Context, target: LinkTarget) {
                             paired.remove(pinned) // the computer no longer trusts this phone: forget it here too
                             unpaired = true
                         } else {
-                            handle(message, streamer, welcome.serverName)
+                            handle(message, streamer, audio, welcome.serverName)
                         }
                     }
                     FrameType.BYE -> throw DisconnectedException(welcome.serverName, unpaired || Messages.readBye(frame).reason == "unpaired")
@@ -242,9 +247,10 @@ class LinkSession(private val context: Context, target: LinkTarget) {
         is LinkTarget.Usb -> t
     }
 
-    private fun handle(message: ControlMessage, streamer: CameraStreamer, computer: String) {
+    private fun handle(message: ControlMessage, streamer: CameraStreamer, audio: AudioStreamer, computer: String) {
         when (message.op) {
             ControlOps.START -> {
+                StreamingStatus.update(StreamingState.Streaming(computer)) // first: the streamer may correct it
                 streamer.start(
                     StreamRequest(
                         cameraId = message.camera ?: "0",
@@ -255,7 +261,6 @@ class LinkSession(private val context: Context, target: LinkTarget) {
                     ),
                 )
                 if (wifiLock?.isHeld == false) wifiLock.acquire()
-                StreamingStatus.update(StreamingState.Streaming(computer))
             }
             ControlOps.STOP -> {
                 // Nobody is watching on the computer: the camera and encoder close, the phone cools down.
@@ -267,6 +272,8 @@ class LinkSession(private val context: Context, target: LinkTarget) {
             ControlOps.ADJUST -> {
                 streamer.adjust(message.torch, message.brightness, message.focus, message.autoFocus)
                 message.background?.let(streamer::setBackground)
+                // A computer that cannot use the sound says so: the microphone and the network rest.
+                message.microphone?.let { if (it) audio.start() else audio.stop() }
             }
         }
     }
@@ -290,7 +297,33 @@ class LinkSession(private val context: Context, target: LinkTarget) {
             ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "MoonCam:stream")
             ?.apply { setReferenceCounted(false) }
 
-    private class Listener(private val computer: String, private val socket: Socket) : StreamerListener {
+    private class Listener(
+        private val context: Context,
+        private val computer: String,
+        private val socket: Socket,
+        private val writer: FrameWriter,
+    ) : StreamerListener {
+        private var level = HeatLevel.COOL
+
+        /** Says on both screens why the picture changed. */
+        override fun onHeatChanged(level: HeatLevel) {
+            if (level == HeatLevel.CRITICAL) StreamingStatus.update(StreamingState.Cooling(computer))
+            else if (StreamingStatus.state.value is StreamingState.Cooling) StreamingStatus.update(StreamingState.Streaming(computer))
+            if (level == this.level) return
+            this.level = level
+            val text = when (level) {
+                HeatLevel.COOL -> R.string.heat_cool
+                HeatLevel.WARM -> R.string.heat_warm
+                HeatLevel.HOT -> R.string.heat_hot
+                HeatLevel.CRITICAL -> R.string.heat_critical
+            }
+            try {
+                writer.write(Messages.control(ControlMessage(ControlOps.STATUS, message = context.getString(text))))
+            } catch (e: IOException) {
+                onSendFailed(e)
+            }
+        }
+
         override fun onCameraBusy() = StreamingStatus.update(StreamingState.CameraBusy)
         override fun onCameraResumed() = StreamingStatus.update(StreamingState.Streaming(computer))
         override fun onSendFailed(error: IOException) = socket.close() // the read loop ends and we reconnect
@@ -299,6 +332,8 @@ class LinkSession(private val context: Context, target: LinkTarget) {
     private companion object {
         const val TAG = "MoonCam"
         const val READ_TIMEOUT_MS = 5_000
+        const val OUTPUT_BUFFER = 64 * 1024 // most frames leave as one write: fewer packets, less radio and CPU
+        const val SEND_BUFFER = 256 * 1024
         const val INITIAL_BACKOFF_MS = 500L
         const val MAX_BACKOFF_MS = 8_000L
 

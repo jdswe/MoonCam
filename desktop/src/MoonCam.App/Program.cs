@@ -11,6 +11,12 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Before deleting MoonCam from Windows: takes "MoonCam" out of every app's camera list.
+        if (OperatingSystem.IsWindows() && args.Contains("--remove-camera"))
+        {
+            Platform.Windows.Video.WindowsVirtualCameras.Unregister();
+            return;
+        }
         using var instance = SingleInstance.Claim();
         if (!instance.IsFirst)
             return; // the MoonCam that is already open comes to the front instead

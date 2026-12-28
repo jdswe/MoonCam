@@ -40,6 +40,16 @@ public sealed class PreviewRenderer(Image target) : IVideoSink
         _targetHeight = Math.Max(1, height);
     }
 
+    /// <summary>Forgets the last picture, so an old one never shows when video starts again. UI thread only.</summary>
+    public void Clear()
+    {
+        lock (_lock)
+            _ready = null;
+        target.Source = null;
+        _bitmap?.Dispose();
+        _bitmap = null;
+    }
+
     public void Push(VideoFrame frame)
     {
         if (!_isShown)

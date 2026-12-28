@@ -66,6 +66,8 @@ public sealed unsafe class V4l2LoopbackCamera : IVirtualCamera
     public static IReadOnlyList<LoopbackDevice> FindDevices()
     {
         var devices = new List<LoopbackDevice>();
+        if (!Directory.Exists("/dev"))
+            return devices;
         foreach (var path in Directory.EnumerateFiles("/dev", "video*").Order(StringComparer.Ordinal))
         {
             var fd = V4l2.open(path, V4l2.OpenWriteOnly | V4l2.OpenCloseOnExec);

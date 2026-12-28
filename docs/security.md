@@ -24,13 +24,15 @@ A webcam app sees your face and hears your room. MoonCam treats that seriously.
 | Streaming without the user knowing | Android's privacy indicator + persistent MoonCam notification with **Stop**; red **LIVE** badge on the desktop |
 | Another phone app forges the "connect over USB" intent to make MoonCam stream to a port it controls | MoonCam never connects silently: every request shows a consent dialog; the token format and port range are validated and the host is always 127.0.0.1 |
 | Privilege escalation through the setup helper | The helper is root-owned in `/usr/libexec/mooncam`, does one fixed job, takes no arguments, and runs only through pkexec with the system password dialog |
+| Another program of the same Windows user reads the picture | Not prevented, like any webcam: the shared memory belongs to the signed-in user's session and holds only the current frames |
 | Malformed or hostile input crashes the desktop | Strict frame validation (types, reserved bits, 16 MiB limit), invalid-input tests on both readers (shared vectors), decoder errors isolated and recovered |
 
 ## Wi-Fi pairing
 
 1. Each device creates its identity once: the phone an EC P-256 key in the **Android Keystore** (it can sign
    but can never be exported) with a self-signed certificate; the desktop an EC P-256 certificate in
-   `~/.config/mooncam/identity.p12` with `0600` permissions.
+   `~/.config/mooncam/identity.p12` with `0600` permissions
+   (`%APPDATA%\MoonCam` on Windows, private to the user's account, for this and the files below).
 2. The person clicks **Pair over Wi-Fi** on the desktop, which opens a 2-minute window (5 attempts, one phone
    at a time). The phone finds the computer with mDNS and the person taps **Pair**.
 3. They connect over TLS 1.3 with both certificates and run the commit–reveal exchange in
@@ -44,7 +46,7 @@ A webcam app sees your face and hears your room. MoonCam treats that seriously.
    was reinstalled on it), the phone stops and asks the person to forget it and pair again.
 
 Unpairing on either side ("Unpair" on the desktop or on the phone) revokes it immediately; if the two are
-connected at that moment, the other side is told (`unpair`) and forgets too. The phone connects on its own only to a paired computer, only while MoonCam is open on screen,
+connected at that moment, the other side is told (`unpair`) and forgets too. If only the phone forgot, the desktop's old record does not let it in: a phone that asks to pair always compares codes again, and only while the pairing window is open. The phone connects on its own only to a paired computer, only while MoonCam is open on screen,
 and with the camera notification and Android's camera indicator visible the whole time.
 
 **Trusted networks only.** The desktop uses Wi-Fi only while every network it is on is one the person
@@ -59,7 +61,7 @@ devices"). MoonCam asks for it together with the camera; USB keeps working witho
 
 **Firewall.** Wi-Fi needs incoming TCP 47322 on the computer. When ufw is installed, the package allows that
 port from private network ranges only (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), never from the internet,
-and removes the rules when MoonCam is uninstalled. Behind the port, only paired phones get past TLS.
+and removes the rules when MoonCam is uninstalled. On Windows, the system asks the first time; allow private networks only. Behind the port, only paired phones get past TLS.
 
 ## Reporting vulnerabilities
 

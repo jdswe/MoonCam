@@ -143,8 +143,8 @@ considers the connection lost. The phone reconnects with exponential back-off (0
 | `start` | desktop → phone | `camera`, `width`, `height`, `fps`, `bitrateBps`, `codec` | start (or restart) streaming |
 | `stop` | desktop → phone | — | stop streaming, keep the session |
 | `keyFrame` | desktop → phone | — | send an IDR as soon as possible |
-| `adjust` | desktop → phone | `torch` (bool), `brightness` (−100…100), `focus` (0 far … 100 closest), `autoFocus` (bool), `background` (bool: start or stop MASK frames) | flashlight on/off, exposure compensation and manual or automatic focus, applied without restarting the camera; the phone keeps them for the session. Cameras without a flash ignore `torch` (`CameraInfo.hasFlash` says which have one); fixed-focus lenses ignore `focus` (`CameraInfo.manualFocus`) |
-| `status` | phone → desktop | `streaming`, `camera`, `message` | state changes, e.g. "camera busy" |
+| `adjust` | desktop → phone | `torch` (bool), `brightness` (−100…100), `focus` (0 far … 100 closest), `autoFocus` (bool), `background` (bool: start or stop MASK frames), `microphone` (bool: false when the computer cannot offer it, so the phone keeps it off) | flashlight on/off, exposure compensation and manual or automatic focus, applied without restarting the camera; the phone keeps them for the session. Cameras without a flash ignore `torch` (`CameraInfo.hasFlash` says which have one); fixed-focus lenses ignore `focus` (`CameraInfo.manualFocus`) |
+| `status` | phone → desktop | `streaming`, `camera`, `message` | state changes, e.g. "camera busy", or that the phone is warm and lowered its quality |
 | `pairCommit` | phone → desktop | `data` = base64 SHA-256 of the phone's 32-byte nonce | pairing step 1 (§7) |
 | `pairNonce` | desktop → phone | `data` = base64 desktop nonce (32 bytes) | pairing step 2 |
 | `pairReveal` | phone → desktop | `data` = base64 phone nonce | pairing step 3; must match the commitment |

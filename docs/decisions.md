@@ -161,3 +161,25 @@ through scrcpy — unless the app you open on the phone takes the camera itself.
 
 Permissive and widely used. Compatible with the libraries we link dynamically (FFmpeg LGPL
 builds, RNNoise BSD, PipeWire MIT). The **MoonCam** name and logo are trademarks and are not licensed.
+
+## D12. Virtual camera on Windows: a DirectShow filter (2026-12-26)
+
+**Decision:** register a small DirectShow source filter named "MoonCam" for the current user (HKCU). Each app loads
+the DLL, which reads the newest picture from shared memory written by MoonCam.
+
+**Why:** OBS, browsers and desktop video apps list DirectShow cameras, it works on Windows 10 and 11, and it needs
+no driver, no administrator rights and no reboot. The DLL shows a placeholder when MoonCam is closed.
+
+**Alternatives:** `MFCreateVirtualCamera` (Windows 11 only, also visible to Store apps, but its source runs in a
+system service, so it needs an installer with administrator rights); a kernel driver (needs signing by Microsoft).
+
+**Trade-offs:** 32-bit apps and some Store apps do not see the camera.
+
+## D13. The phone slows down before it overheats (2026-12-26)
+
+**Decision:** the phone reads Android's thermal status and its battery temperature every five seconds and moves
+between four levels, with hysteresis: normal; warm (41 °C: at most 30 fps, 80 % of the bitrate); hot (44 °C: 720p at
+24 fps); critical (48 °C: the camera rests until it cools). The app people install is the optimised release build.
+
+**Why:** some phones never report a thermal status, and a slightly softer picture is better than a frozen phone.
+The thresholds are conservative starting points; they still have to be tuned with long sessions on real phones.

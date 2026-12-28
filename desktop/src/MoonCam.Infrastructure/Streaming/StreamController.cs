@@ -7,6 +7,7 @@ using MoonCam.Core.Protocol;
 using MoonCam.Core.Session;
 using MoonCam.Infrastructure.Adb;
 using MoonCam.Infrastructure.Audio;
+using MoonCam.Infrastructure.Capture;
 using MoonCam.Infrastructure.Decoding;
 using MoonCam.Infrastructure.Discovery;
 using MoonCam.Infrastructure.Network;
@@ -47,7 +48,7 @@ public sealed class StreamController : IAsyncDisposable
     private bool _disposed;
     private MoonLinkServer? _usbServer;
     private MoonLinkServer? _wifiServer;
-    private AvahiAdvertiser? _advertiser;
+    private IServiceAdvertiser? _advertiser;
     private VideoPipeline? _pipeline;
     private ServerSession? _session;
     private IVirtualCamera? _virtualCamera;
@@ -93,6 +94,15 @@ public sealed class StreamController : IAsyncDisposable
     private volatile bool _torch;
     private volatile int _brightness;
 
+    /// <summary>
+    /// Whether this computer can offer the phone's microphone to apps (PipeWire). Windows needs a signed audio
+    /// driver for that, so there the phone is told to keep its microphone off, which also saves its battery.
+    /// </summary>
+    public bool SupportsMicrophone { get; init; } = !OperatingSystem.IsWindows();
+
+    /// <summary>The computer's own microphone, for recordings when the phone's is not streaming. Null records no sound.</summary>
+    public Func<AudioInput?> ComputerMicrophone { get; set; } = () => OperatingSystem.IsWindows() ? null : new AudioInput("pulse", "default");
+
     /// <summary>The phone's flashlight, as last asked for. Off for every new connection.</summary>
     public bool Torch => _torch;
 
@@ -115,6 +125,20 @@ public sealed class StreamController : IAsyncDisposable
             _filter = value;
             if (_pipeline is { } pipeline)
                 pipeline.Filter = value;
+        }
+    }
+
+    private PictureView _view = PictureView.Whole;
+
+    /// <summary>Zoom, position and mirror of the picture apps, photos and recordings receive.</summary>
+    public PictureView View
+    {
+        get => _view;
+        set
+        {
+            _view = value;
+            if (_pipeline is { } pipeline)
+                pipeline.View = value;
         }
     }
 
@@ -222,9 +246,10 @@ public sealed class StreamController : IAsyncDisposable
 
     /// <summary>
     /// Video is wanted only while someone can see it: the preview is on screen, or another app has the virtual
-    /// camera open. Otherwise the phone turns its camera off and nothing is decoded.
+    /// camera open, and the picture is the phone's and not the computer's camera. Otherwise the phone turns its
+    /// camera off and nothing is decoded.
     /// </summary>
-    private bool IsVideoWanted => _previewShown || _virtualCamera?.HasReaders == true;
+    private bool IsVideoWanted => _localCamera is null && (_previewShown || _virtualCamera?.HasReaders == true);
 
     /// <summary>The window tells whether the preview is on screen (false while minimised).</summary>
     public void SetPreviewShown(bool shown)
@@ -253,7 +278,7 @@ public sealed class StreamController : IAsyncDisposable
             }
             else if (_videoRequested && _pauseTimer is null)
             {
-                _pauseTimer = _time.CreateTimer(_ => PauseVideo(), null, PauseGrace, Timeout.InfiniteTimeSpan);
+                _pauseTimer = _time.CreateTimer(_ => PauseVideo("Nobody is watching"), null, PauseGrace, Timeout.InfiniteTimeSpan);
             }
         }
         if (command is null)
@@ -265,7 +290,7 @@ public sealed class StreamController : IAsyncDisposable
         VideoDemandChanged?.Invoke();
     }
 
-    private void PauseVideo()
+    private void PauseVideo(string why)
     {
         lock (_demandLock)
         {
@@ -275,7 +300,7 @@ public sealed class StreamController : IAsyncDisposable
                 return;
             _videoRequested = false;
         }
-        _log.Info("Nobody is watching: pausing the phone's camera");
+        _log.Info($"{why}: pausing the phone's camera");
         _ = SendAsync(new ControlMessage(ControlOps.Stop));
         _state.TryMoveTo(ConnectionState.Connected);
         VideoDemandChanged?.Invoke();
@@ -315,7 +340,7 @@ public sealed class StreamController : IAsyncDisposable
     /// <summary>Starts listening: 127.0.0.1 for the USB tunnel and, if configured, the LAN for Wi-Fi.</summary>
     public void Start()
     {
-        _pipeline = new VideoPipeline(_decoderFactory()) { Shape = _shape, Filter = _filter };
+        _pipeline = new VideoPipeline(_decoderFactory()) { Shape = _shape, Filter = _filter, View = _view };
         _pipeline.Background.Mode = _backgroundMode;
         _pipeline.Background.SetImage(_backgroundImage);
         _pipeline.KeyFrameNeeded += () => _ = SendAsync(new ControlMessage(ControlOps.KeyFrame));
@@ -387,7 +412,7 @@ public sealed class StreamController : IAsyncDisposable
         _wifiServer.HandshakeFailed += e => _log.Warn("Wi-Fi TLS handshake failed", e);
         if (wifi.Advertise)
         {
-            _advertiser = new AvahiAdvertiser(_log);
+            _advertiser = ServiceAdvertiser.Create(_log);
             _advertiser.Start($"MoonCam on {Environment.MachineName}", _wifiServer.LocalEndpoint.Port,
                 Convert.ToHexStringLower(Core.Protocol.Pairing.Fingerprint(wifi.Identity.RawData)));
         }
@@ -413,8 +438,6 @@ public sealed class StreamController : IAsyncDisposable
             ((Handler)session.Handler).Session = session;
             if (_session is null)
                 _state.TryMoveTo(ConnectionState.Handshaking);
-            if (_localCamera is not null)
-                _ = UseLocalCameraAsync(null); // the phone takes over from the computer's camera
         };
         server.SessionEnded += OnSessionEnded;
         server.Start();
@@ -438,31 +461,77 @@ public sealed class StreamController : IAsyncDisposable
 
     // ===== The computer's own camera =====
 
-    private MoonCam.Infrastructure.Capture.LocalCameraSource? _localCamera;
+    private readonly SemaphoreSlim _localGate = new(1, 1);
+    private volatile IAsyncDisposable? _localCamera;
+
+    /// <summary>Opens a camera of this computer and returns once it delivers pictures. Tests replace it.</summary>
+    internal Func<string, Action<VideoFrame>, Action<string>, Task<IAsyncDisposable>> OpenLocalCamera { get; set; } =
+        async (device, onFrame, onEnded) => await LocalCameraSource.OpenAsync(device, onFrame, onEnded).ConfigureAwait(false);
 
     /// <summary>True while the computer's own camera feeds MoonCam instead of the phone.</summary>
     public bool IsUsingLocalCamera => _localCamera is not null;
 
-    /// <summary>Raised when the computer's camera starts or stops (for example when a phone connects).</summary>
+    /// <summary>Raised when the computer's camera starts or stops.</summary>
     public event Action? LocalCameraChanged;
 
     /// <summary>
-    /// Uses one of the computer's cameras (e.g. /dev/video0) as the picture, with every effect, when no phone is
-    /// streaming. Pass null to stop. A phone that connects takes over and the computer's camera stops.
+    /// Uses one of the computer's cameras as the picture, with every effect, until null chooses the phone again.
+    /// A connected phone stays connected and rests its camera meanwhile. If the camera cannot start, the phone
+    /// keeps (or gets back) the picture.
     /// </summary>
     public async Task UseLocalCameraAsync(string? device)
     {
-        if (Interlocked.Exchange(ref _localCamera, null) is { } old)
-            await old.DisposeAsync().ConfigureAwait(false);
-        if (device is not null)
+        await _localGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (_session is not null)
-                throw new InvalidOperationException("A phone is connected. Disconnect it to use the computer's camera.");
-            var pipeline = _pipeline ?? throw new InvalidOperationException("MoonCam has not started yet.");
-            _localCamera = MoonCam.Infrastructure.Capture.LocalCameraSource.Start(device, pipeline.PushPicture,
-                message => { _log.Info($"Computer camera stopped: {message}"); Notice?.Invoke(message); _ = UseLocalCameraAsync(null); });
-            _log.Info($"Using the computer's camera {device}");
+            var old = _localCamera;
+            if (device is null && old is null)
+                return;
+            _localCamera = null;
+            if (old is not null)
+                await old.DisposeAsync().ConfigureAwait(false);
+            if (device is not null)
+            {
+                var pipeline = _pipeline ?? throw new InvalidOperationException("MoonCam has not started yet.");
+                IAsyncDisposable? opened = null;
+                opened = await OpenLocalCamera(device, pipeline.PushPicture, message => _ = OnLocalCameraEndedAsync(() => opened, message)).ConfigureAwait(false);
+                _localCamera = opened;
+                _log.Info($"Using the computer's camera {device}");
+                PauseVideo("The computer's camera is in use");
+            }
         }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception)
+        {
+            _log.Warn($"The computer's camera {device} could not start", e);
+            throw;
+        }
+        finally
+        {
+            _localGate.Release();
+            UpdateVideoDemand(); // the phone's camera wakes up when the picture is the phone's again
+            LocalCameraChanged?.Invoke();
+        }
+    }
+
+    /// <summary>The camera stopped by itself (unplugged, or taken by another app): back to the phone.</summary>
+    private async Task OnLocalCameraEndedAsync(Func<IAsyncDisposable?> source, string message)
+    {
+        _log.Warn($"Computer camera stopped: {message}");
+        await _localGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var camera = source(); // read here: it may end while it is still being opened
+            if (camera is null || !ReferenceEquals(_localCamera, camera))
+                return; // another source was chosen meanwhile
+            _localCamera = null;
+            await camera.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _localGate.Release();
+        }
+        Notice?.Invoke("The computer's camera stopped: it was unplugged or another app took it.");
+        UpdateVideoDemand();
         LocalCameraChanged?.Invoke();
     }
 
@@ -486,7 +555,7 @@ public sealed class StreamController : IAsyncDisposable
         var next = _photos.NextFrameAsync();
         var done = await Task.WhenAny(next, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false);
         if (done != next)
-            throw new InvalidOperationException("No picture yet: connect the phone and wait until the preview shows video.");
+            throw new InvalidOperationException("No picture yet: connect the phone or choose the computer's camera, and wait until the preview shows video.");
         return await next.ConfigureAwait(false);
     }
 
@@ -510,12 +579,13 @@ public sealed class StreamController : IAsyncDisposable
         // The phone's microphone when it streams (already cleaned by MoonCam Microphone); otherwise the
         // computer's default microphone, with the same noise reduction when the switch is on.
         var phone = _microphone is not null;
-        var audio = phone ? VirtualMicrophone.SourceName : "default";
+        var audio = phone ? new AudioInput("pulse", VirtualMicrophone.SourceName) : ComputerMicrophone();
         var filter = !phone && _noiseReduction ? VirtualMicrophone.NoiseFilter : null;
-        var recorder = MoonCam.Infrastructure.Capture.Recorder.Start(frame.Width & ~1, frame.Height & ~1, audio, path, filter);
+        var recorder = MoonCam.Infrastructure.Capture.Recorder.Start(frame.Width & ~1, frame.Height & ~1, audio?.Device, path, filter,
+            audio?.Format ?? "pulse");
         _recorder = recorder;
         AddSink(recorder);
-        _log.Info($"Recording {frame.Width}x{frame.Height} with {(phone ? "the phone's microphone" : "the computer's microphone")}: {path}");
+        _log.Info($"Recording {frame.Width}x{frame.Height} with {(phone ? "the phone's microphone" : audio is null ? "no sound" : "the computer's microphone")}: {path}");
         return path;
     }
 
@@ -526,9 +596,9 @@ public sealed class StreamController : IAsyncDisposable
         if (recorder is null)
             return null;
         RemoveSink(recorder);
+        await using var disposal = recorder.ConfigureAwait(false);
         var path = await recorder.StopAsync().ConfigureAwait(false);
         _log.Info($"Recording saved: {path} ({recorder.Frames} frames, {recorder.Dropped} dropped)");
-        await recorder.DisposeAsync().ConfigureAwait(false);
         return path;
     }
 
@@ -605,6 +675,8 @@ public sealed class StreamController : IAsyncDisposable
         var seconds = _lastStatsTimestamp == 0 ? 0 : _time.GetElapsedTime(_lastStatsTimestamp, now).TotalSeconds;
         var fps = seconds > 0 ? (frames - _lastStatsFrames) / seconds : 0;
         (_lastStatsFrames, _lastStatsTimestamp) = (frames, now);
+        if (IsUsingLocalCamera)
+            return new StreamStats(LocalCameraSource.Width, LocalCameraSource.Height, fps, 0, null);
         return new StreamStats(_videoConfig?.Width ?? 0, _videoConfig?.Height ?? 0, fps, _pipeline?.FramesDropped ?? 0, _session?.RoundTripTime);
     }
 
@@ -671,6 +743,7 @@ public sealed class StreamController : IAsyncDisposable
             networks.Changed -= OnNetworksChanged;
         if (_session is { } session)
             await session.SayGoodbyeAsync("desktop closing").ConfigureAwait(false);
+        await UseLocalCameraAsync(null).ConfigureAwait(false);
         if (_usbServer is not null)
             await _usbServer.DisposeAsync().ConfigureAwait(false);
         await _wifiGate.WaitAsync().ConfigureAwait(false); // let a network change in flight finish first
@@ -719,17 +792,19 @@ public sealed class StreamController : IAsyncDisposable
                     return Refuse(phone, "This phone was not invited by this computer.");
                 MediaAllowed = true;
             }
-            else if (owner._wifi!.Pairing.Store.IsPaired(Info.PeerFingerprint))
-            {
-                MediaAllowed = true;
-            }
             else if (hello.Pairing == true)
             {
-                _pairing = owner._wifi.Pairing.TryBegin(hello.DeviceName, Info.PeerFingerprint!, Info.LocalFingerprint!, out var refusal);
+                // Also when this computer still remembers the phone: the phone forgot this computer, and letting it
+                // in without codes would leave it unpaired, asking again on every connection.
+                _pairing = owner._wifi!.Pairing.TryBegin(hello.DeviceName, Info.PeerFingerprint!, Info.LocalFingerprint!, out var refusal);
                 if (_pairing is null)
                     return Refuse(phone, refusal!);
                 _pairing.StateChanged += OnPairingChanged;
                 owner._log.Info($"Pairing with {phone} over Wi-Fi");
+            }
+            else if (owner._wifi!.Pairing.Store.IsPaired(Info.PeerFingerprint))
+            {
+                MediaAllowed = true;
             }
             else
             {
@@ -756,6 +831,8 @@ public sealed class StreamController : IAsyncDisposable
             owner._phoneSegments = capabilities.Segmentation == true;
             owner.CapabilitiesChanged?.Invoke(capabilities);
             owner._log.Info($"Cameras: {string.Join(", ", capabilities.Cameras.Select(c => $"{c.Facing}/{c.Lens}#{c.PhysicalId ?? c.Id}"))}");
+            if (!owner.SupportsMicrophone)
+                _ = SendAsync(Session, new ControlMessage(ControlOps.Adjust, Microphone: false));
             owner.ResetVideoDemand();
             owner.UpdateVideoDemand(); // the camera starts only if someone is watching
             owner.VideoDemandChanged?.Invoke();
@@ -774,6 +851,8 @@ public sealed class StreamController : IAsyncDisposable
         {
             if (!MediaAllowed)
                 return;
+            if (owner.IsUsingLocalCamera)
+                return; // late frames: the picture is the computer's camera now
             owner._pipeline?.Submit(frame);
             if (owner.State == ConnectionState.Connected && !owner.IsVideoPaused) // late frames after a pause do not count
                 owner._state.TryMoveTo(ConnectionState.Streaming);
@@ -784,6 +863,8 @@ public sealed class StreamController : IAsyncDisposable
             if (!MediaAllowed)
                 return;
             owner._log.Info($"Audio: codec {config.Codec}, {config.SampleRate} Hz, {config.Channels} ch");
+            if (!owner.SupportsMicrophone)
+                return;
             if (config.Codec != AudioCodec.PcmS16Le)
             {
                 owner._log.Info("Only PCM audio is supported for the microphone right now.");

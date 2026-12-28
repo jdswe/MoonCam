@@ -24,6 +24,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -52,6 +56,17 @@ fun HomeScreen(
     onConfirmPairing: () -> Unit,
     onStop: () -> Unit,
 ) {
+    // Unpairing means comparing codes again, so one stray tap must not be enough.
+    var confirmUnpair by remember { mutableStateOf<(() -> Unit)?>(null) }
+    confirmUnpair?.let { unpair ->
+        UnpairDialog(
+            onUnpair = {
+                confirmUnpair = null
+                unpair()
+            },
+            onKeep = { confirmUnpair = null },
+        )
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -95,11 +110,11 @@ fun HomeScreen(
                 state.isActive -> Column(Modifier.fillMaxWidth()) {
                     Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop)) }
                     if (linkedOverWifi) {
-                        TextButton(onClick = onUnpairLinked, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.unpair_linked)) }
+                        TextButton(onClick = { confirmUnpair = onUnpairLinked }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.unpair_linked)) }
                     }
                 }
                 else -> {
-                    if (hasNetworkPermission) ComputersCard(computers, onConnect, onUnpair)
+                    if (hasNetworkPermission) ComputersCard(computers, onConnect, onUnpair = { confirmUnpair = { onUnpair(it) } })
                     GlassCard {
                         Text(stringResource(R.string.how_to_title), fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(8.dp))
@@ -185,6 +200,17 @@ fun ConsentDialog(onAllow: () -> Unit, onDeny: () -> Unit) {
 }
 
 @Composable
+private fun UnpairDialog(onUnpair: () -> Unit, onKeep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text(stringResource(R.string.unpair_title)) },
+        text = { Text(stringResource(R.string.unpair_body)) },
+        confirmButton = { TextButton(onClick = onUnpair) { Text(stringResource(R.string.forget)) } },
+        dismissButton = { Button(onClick = onKeep) { Text(stringResource(R.string.unpair_keep)) } },
+    )
+}
+
+@Composable
 private fun GlassCard(content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(
@@ -211,6 +237,7 @@ private fun statusText(state: StreamingState): String = when (state) {
     is StreamingState.Streaming -> stringResource(R.string.state_streaming, state.computer)
     StreamingState.Reconnecting -> stringResource(R.string.state_reconnecting)
     StreamingState.CameraBusy -> stringResource(R.string.state_camera_busy)
+    is StreamingState.Cooling -> stringResource(R.string.heat_critical)
     is StreamingState.Rejected -> stringResource(R.string.state_rejected, state.reason)
     is StreamingState.Pairing -> stringResource(R.string.state_pairing, state.computer)
     is StreamingState.Failed -> state.message

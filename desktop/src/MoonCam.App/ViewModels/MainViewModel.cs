@@ -65,8 +65,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _controller.LocalCameraChanged += () => _runOnUi(() =>
         {
             ShowState(_controller.State);
-            if (!_controller.IsUsingLocalCamera && SelectedSource?.Device is not null && Sources.Count > 0)
-                SelectedSource = Sources[0];
+            if (!_controller.IsUsingLocalCamera && _sourceChanges == 0 && SelectedSource?.Device is not null && Sources.Count > 0)
+                ShowPhoneSource();
         });
         _controller.CapabilitiesChanged += _ => _runOnUi(UpdateBackgroundHint);
         if (_controller.Pairing is { } pairing)
@@ -250,7 +250,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _knownCameraCount = devices.Count;
         IsVirtualCameraAvailable = devices.Count > 0;
         VirtualCameraStatus = devices.Count > 0
-            ? $"{devices[0].Name} · {devices[0].Path}"
+            ? Describe(devices[0])
             : "Finish the setup above to turn this on.";
 
         var microphones = _setup.Microphones();
@@ -270,12 +270,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshSetup();
     }
 
-    /// <summary>Installs whatever is missing. Ubuntu shows its own password dialog; MoonCam never sees the password.</summary>
+    public string InstallHint => _setup.InstallHint;
+
+    /// <summary>Installs whatever is missing. On Ubuntu the system shows its own password dialog; MoonCam never sees the password.</summary>
     [RelayCommand]
     private async Task InstallComponentsAsync()
     {
         IsInstalling = true;
-        Notice = "Repairing… Ubuntu will ask for your password.";
+        Notice = _setup.InstallingNotice;
         try
         {
             var result = await _setup.InstallAsync();
@@ -355,6 +357,47 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedFilterChanged(FilterOption value) => _controller.Filter = value.Kind;
 
+    // ----- Zoom, position and mirror -----
+
+    [ObservableProperty] private double _zoom = 1;
+    [ObservableProperty] private double _panX;
+    [ObservableProperty] private double _panY;
+    [ObservableProperty] private bool _isMirrored;
+
+    public double MaxZoom => PictureView.MaxZoom;
+    public bool IsZoomed => Zoom > 1;
+    public string ZoomText => string.Create(CultureInfo.InvariantCulture, $"{Zoom:0.0}×");
+
+    partial void OnZoomChanged(double value)
+    {
+        if (value <= 1)
+            (PanX, PanY) = (0, 0);
+        OnPropertyChanged(nameof(IsZoomed));
+        OnPropertyChanged(nameof(ZoomText));
+        ShowView();
+    }
+
+    partial void OnPanXChanged(double value) => ShowView();
+    partial void OnPanYChanged(double value) => ShowView();
+    partial void OnIsMirroredChanged(bool value) => ShowView();
+
+    private void ShowView() => _controller.View = new PictureView(Zoom, PanX, PanY, IsMirrored);
+
+    /// <summary>One notch of the mouse wheel over the picture.</summary>
+    public void ZoomBy(double notches) => Zoom = Math.Clamp(Math.Round(Zoom + notches * 0.1, 2), 1, MaxZoom);
+
+    /// <summary>The picture was dragged by this fraction of its size: what is under the pointer follows it.</summary>
+    public void DragBy(double x, double y)
+    {
+        if (!IsZoomed)
+            return;
+        PanX = Math.Clamp(PanX - 2 * x / (Zoom - 1), -1, 1);
+        PanY = Math.Clamp(PanY - 2 * y / (Zoom - 1), -1, 1);
+    }
+
+    [RelayCommand]
+    private void ResetView() => (Zoom, IsMirrored) = (1, false);
+
     // ----- Backgrounds -----
 
     private readonly MoonCam.Infrastructure.Capture.BackgroundLibrary _backgrounds = new();
@@ -369,7 +412,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var keep = select ?? SelectedBackground?.Path ?? SelectedBackground?.BuiltIn?.Id ?? SelectedBackground?.Label;
         Backgrounds.Clear();
         Backgrounds.Add(new("No background effect", MoonCam.Core.Media.BackgroundMode.None));
-        Backgrounds.Add(new("Blur", MoonCam.Core.Media.BackgroundMode.Blur));
+        Backgrounds.Add(new("Soft blur", MoonCam.Core.Media.BackgroundMode.SoftBlur));
+        Backgrounds.Add(new("Strong blur", MoonCam.Core.Media.BackgroundMode.Blur));
         foreach (var b in MoonCam.Core.Media.BuiltInBackgrounds.All)
             Backgrounds.Add(new(b.Name, MoonCam.Core.Media.BackgroundMode.Image, BuiltIn: b));
         foreach (var path in _backgrounds.All())
@@ -380,7 +424,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void UpdateBackgroundHint() => BackgroundHint = SelectedBackground?.Mode is null or MoonCam.Core.Media.BackgroundMode.None
         ? "Blur or replace what is behind you. Your phone finds you in the picture."
-        : !IsPhoneConnected ? "Works with the phone's camera: connect it to see the effect."
+        : !IsPhoneConnected || _controller.IsUsingLocalCamera ? "Works with the phone's camera: connect it to see the effect."
         : _controller.CanSegment ? "Your phone finds you; the computer paints the background."
         : "Update the MoonCam app on your phone (0.6 or newer) to use backgrounds.";
 
@@ -450,25 +494,50 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (var (path, name) in FindComputerCameras?.Invoke() ?? [])
             Sources.Add(new($"This computer: {name}", path));
         HasComputerCameras = Sources.Count > 1;
-        SelectedSource = Sources.FirstOrDefault(s => s.Device is not null && _controller.IsUsingLocalCamera) ?? Sources[0];
+        SelectedSource = Sources.FirstOrDefault(s => s.Device == _requestedDevice) ?? Sources[0];
     }
 
     partial void OnSelectedSourceChanged(SourceOption? value) => _ = UseSourceAsync(value);
 
+    private string? _requestedDevice; // the last source asked for; null is the phone
+    private int _sourceChanges;       // changes still in progress
+
+    /// <summary>The camera did not start or stopped by itself: the list goes back to the phone, and the notice stays.</summary>
+    private void ShowPhoneSource()
+    {
+        _requestedDevice = null;
+        SelectedSource = Sources[0];
+    }
+
+    /// <summary>The picture always comes from the chosen source, whether or not a phone is connected.</summary>
     private async Task UseSourceAsync(SourceOption? source)
     {
-        if (source is null || (source.Device is null) == !_controller.IsUsingLocalCamera)
+        if (source is null || source.Device == _requestedDevice)
             return;
+        _requestedDevice = source.Device;
+        _sourceChanges++;
+        string? result;
         try
         {
+            if (source.Device is not null)
+                Notice = "Starting the computer's camera…";
             await _controller.UseLocalCameraAsync(source.Device);
-            Notice = source.Device is null ? "Using the phone." : $"Using {source.Label.Replace("This computer: ", "")}. Connect a phone to switch back.";
+            result = source.Device is null ? "Using the phone." : $"Using {source.Label.Replace("This computer: ", "")}. Choose Phone to switch back.";
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            Notice = e.Message;
-            SelectedSource = Sources[0];
+            result = e.Message;
         }
+        _runOnUi(() =>
+        {
+            _sourceChanges--;
+            if (_requestedDevice != source.Device)
+                return; // something else was chosen meanwhile
+            if (source.Device is not null && !_controller.IsUsingLocalCamera)
+                ShowPhoneSource();
+            Notice = result;
+            ShowState(_controller.State);
+        });
     }
 
     /// <summary>True when the chosen lens can focus by hand.</summary>
@@ -517,7 +586,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             _controller.EnableVirtualCamera(_virtualCameras.Open(device));
-            VirtualCameraStatus = $"Apps now see \"{device.Name}\" ({device.Path}).";
+            VirtualCameraStatus = $"On: choose \"{Describe(device)}\" as the camera in OBS, Zoom, Meet…";
         }
         catch (IOException e)
         {
@@ -525,6 +594,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsVirtualCameraOn = false;
         }
     }
+
+    private static string Describe(VirtualCameraDevice device) => device.Name == device.Path ? device.Name : $"{device.Name} · {device.Path}";
 
     private async void ApplySettings()
     {
@@ -561,6 +632,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ConnectionState.Reconnecting => ("Reconnecting…", "The connection dropped. MoonCam is waiting for your phone to come back."),
             _ => ("Stopped", ""),
         };
+        if (_controller.IsUsingLocalCamera)
+            (StatusTitle, StatusDetail) = ("Live · this computer's camera", "");
         UpdateBackgroundHint();
     }
 
@@ -696,7 +769,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Directory.CreateDirectory(folder);
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("xdg-open") { ArgumentList = { folder } })?.Dispose();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "explorer.exe" : "xdg-open") { ArgumentList = { folder } })?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception)
         {

@@ -19,7 +19,7 @@ import io.github.moontechnologiesco.mooncam.protocol.Messages
 /**
  * Finds the person in a small copy of the camera picture with MediaPipe's selfie segmenter (landscape model,
  * 256x144) and sends the result to the computer as a MASK frame. The computer blurs or replaces everything
- * else, so the phone only does the cheap part. Runs on its own thread, at most [MAX_FPS] times a second;
+ * else, so the phone only does the cheap part. Runs on its own thread, at most [maxFps] times a second;
  * frames that arrive while it is busy are skipped.
  */
 class PersonSegmenter(context: Context, private val send: (Frame) -> Unit) {
@@ -38,6 +38,9 @@ class PersonSegmenter(context: Context, private val send: (Frame) -> Unit) {
     private val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
     private val mask = ByteArray(WIDTH * HEIGHT)
     private var lastRunMs = 0L
+
+    /** Lowered while the phone is warm: this is the most expensive thing it does. */
+    @Volatile var maxFps = 15
     private var lastTimestampMs = 0L
 
     /** A small YUV reader to add to the capture session; its pictures feed the segmenter. */
@@ -46,11 +49,20 @@ class PersonSegmenter(context: Context, private val send: (Frame) -> Unit) {
             setOnImageAvailableListener({ reader -> onImage(reader) }, handler)
         }
 
+    /** Closes a reader once the picture being processed is done with it. */
+    fun closeReader(reader: ImageReader) {
+        if (!handler.post { reader.close() }) reader.close()
+    }
+
     private fun onImage(reader: ImageReader) {
-        val image = reader.acquireLatestImage() ?: return
+        val image = try {
+            reader.acquireLatestImage() ?: return
+        } catch (e: IllegalStateException) {
+            return // the reader was closed meanwhile
+        }
         try {
             val now = SystemClock.elapsedRealtime()
-            if (now - lastRunMs < 1000L / MAX_FPS) return
+            if (now - lastRunMs < 1000L / maxFps) return
             lastRunMs = now
             toBitmap(image)
             val timestampMs = maxOf(image.timestamp / 1_000_000, lastTimestampMs + 1) // VIDEO mode needs increasing times
@@ -59,8 +71,11 @@ class PersonSegmenter(context: Context, private val send: (Frame) -> Unit) {
             val masks = result.confidenceMasks().orElse(null) ?: return
             val person = masks.last() // one mask (person) for the selfie model; if two, the second is the person
             val confidence = ByteBufferExtractor.extract(person).asFloatBuffer()
-            for (i in mask.indices) mask[i] = (confidence.get(i).coerceIn(0f, 1f) * 255f).toInt().toByte()
-            masks.forEach { it.close() }
+            try {
+                for (i in mask.indices) mask[i] = (confidence.get(i).coerceIn(0f, 1f) * 255f).toInt().toByte()
+            } finally {
+                masks.forEach { it.close() } // native memory: must be freed even if reading failed
+            }
             send(Messages.mask(WIDTH, HEIGHT, mask.copyOf(), image.timestamp / 1000))
         } catch (e: RuntimeException) {
             Log.w(TAG, "Segmentation failed", e)
@@ -103,7 +118,6 @@ class PersonSegmenter(context: Context, private val send: (Frame) -> Unit) {
     companion object {
         const val WIDTH = 256
         const val HEIGHT = 144
-        private const val MAX_FPS = 15
         private const val MODEL = "selfie_segmenter_landscape.tflite"
         private const val TAG = "MoonCamSegmenter"
 

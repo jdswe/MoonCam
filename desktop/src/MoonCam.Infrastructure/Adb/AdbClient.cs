@@ -107,6 +107,7 @@ public sealed class AdbClient(string adbPath = "adb")
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            CreateNoWindow = true,
         };
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);

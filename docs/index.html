@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MoonCam — your phone as a webcam and microphone for Linux</title>
-<meta name="description" content="MoonCam turns your Android phone into a webcam and a noise-cancelled microphone for Linux, over USB or Wi-Fi. Local only: no cloud, no account, no telemetry.">
+<title>MoonCam — your phone as a webcam for Windows and Linux</title>
+<meta name="description" content="MoonCam turns your Android phone into a webcam and a noise-cancelled microphone for your Windows or Linux computer, over USB or Wi-Fi. Local only: no cloud, no account, no telemetry.">
 <link rel="icon" href="img/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -27,15 +27,15 @@
   <div class="wrap">
     <img class="icon" src="img/icon.png" alt="MoonCam icon" width="132" height="132">
     <h1>MoonCam</h1>
-    <p>Your Android phone as a webcam and a noise-cancelled microphone for Linux. Over a USB cable or your Wi-Fi, with nothing leaving your home.</p>
-    <a class="badge" href="#releases"><b>v0.6</b> New: backgrounds, filters, photos and video recording</a>
+    <p>Your Android phone as a webcam and a noise-cancelled microphone, for Windows and Linux. Over a USB cable or your Wi-Fi, with nothing leaving your home.</p>
+    <a class="badge" href="#releases"><b>v0.7</b> New: MoonCam for Windows, and a cooler phone</a>
     <div class="actions">
       <a class="btn btn-primary" href="#install">Download MoonCam</a>
       <a class="btn btn-ghost" href="https://github.com/jdswe/MoonCam">
         <svg class="gl" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
         View on GitHub</a>
     </div>
-    <div class="fine">Free and open source · Ubuntu 26.04 and Android 10 or newer</div>
+    <div class="fine">Free and open source · Windows 10/11 or Ubuntu 26.04, and Android 10 or newer</div>
     <div class="shot">
       <img src="screenshots/mooncam-live.png" width="1080" height="800" alt="The MoonCam window on Linux showing the live picture from the phone">
     </div>
@@ -51,12 +51,12 @@
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2.5"/></svg></span>
           <h3>A real webcam</h3>
-          <p>A camera called "MoonCam" in OBS Studio, Discord, Zoom, Google Meet, Teams and your browser. The driver is signed by Canonical: it works with Secure Boot and needs no reboot.</p>
+          <p>A camera called "MoonCam" in OBS Studio, Discord, Zoom, Google Meet, Teams and your browser. No reboot and, on Windows, no administrator rights; on Ubuntu the driver is signed by Canonical.</p>
         </div>
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></span>
           <h3>The phone's microphone</h3>
-          <p>"MoonCam Microphone" appears in your sound settings. Your computer removes hum and background noise before any app hears it.</p>
+          <p>"MoonCam Microphone" appears in your sound settings. Your computer removes hum and background noise before any app hears it. On Linux for now.</p>
         </div>
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".8"/></svg></span>
@@ -76,12 +76,17 @@
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/><rect x="2.5" y="3" width="19" height="18" rx="3" stroke-dasharray="3 3"/></svg></span>
           <h3>Backgrounds</h3>
-          <p>Blur what is behind you, pick one of the built-in backgrounds, or add your own pictures. Your phone finds you; the computer paints the rest.</p>
+          <p>Blur what is behind you a little or a lot, pick a white wall, a studio or a room out of focus, or add your own pictures. Your phone finds you; the computer paints the rest.</p>
         </div>
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="4"/><path d="M4 8h3l2-3h6l2 3h3v11H4z"/></svg></span>
           <h3>Photos and video</h3>
           <p>Camera mode adds a shutter and a record button. Photos go to Pictures, videos with sound to Videos. No phone? Use the computer's own camera.</p>
+        </div>
+        <div class="card">
+          <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg></span>
+          <h3>Zoom and mirror</h3>
+          <p>Turn the mouse wheel over the picture to come closer, drag to move the framing, and flip left and right. Works with both cameras.</p>
         </div>
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 7l5 2M12 12l7 1M12 17l5-1"/></svg></span>
@@ -97,6 +102,11 @@
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M21 11v2"/><path d="M7 10.5v3M10 10.5v3"/></svg></span>
           <h3>Easy on the battery</h3>
           <p>The phone's camera rests while nobody is watching and wakes in about a second when an app opens it.</p>
+        </div>
+        <div class="card">
+          <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4.5 4.5 0 1 1-4 0"/><path d="M12 9v8"/></svg></span>
+          <h3>Made for long sessions</h3>
+          <p>When the phone warms up, MoonCam lowers the frame rate and quality in steps. If it gets too hot the camera rests and comes back by itself.</p>
         </div>
         <div class="card">
           <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></svg></span>
@@ -125,11 +135,17 @@
         </div>
         <div class="card">
           <h3 class="kind"><span class="ic ic-sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>On your computer</h3>
+          <h4>Windows 10 or 11</h4>
+          <div class="actions" style="justify-content:flex-start;margin:10px 0">
+            <a class="btn btn-primary" href="https://github.com/jdswe/MoonCam/releases/latest/download/mooncam-windows-x64.zip">Download for Windows</a>
+          </div>
+          <p class="fine">64-bit. Unzip it and open <code>mooncam.exe</code>; if FFmpeg or adb is missing, MoonCam installs them with one button. MoonCam is not signed yet, so Windows may ask you to confirm.</p>
+          <h4>Ubuntu 26.04</h4>
           <p>Paste this in a terminal. It downloads the latest release and installs everything MoonCam needs: .NET, FFmpeg, adb and the virtual camera driver.</p>
 <pre class="code" id="cmd"><span class="p">$ </span>curl -fLO https://github.com/jdswe/MoonCam/releases/latest/download/mooncam-linux-amd64.deb
 <span class="p">$ </span>sudo apt install ./mooncam-linux-amd64.deb</pre>
           <button class="copy" type="button" data-copy="cmd">Copy</button>
-          <p class="fine" style="margin-top:12px">Ubuntu 26.04 (64-bit). Prefer clicking? <a href="https://github.com/jdswe/MoonCam/releases/latest/download/mooncam-linux-amd64.deb">Download the .deb</a> and open it with App Center.</p>
+          <p class="fine" style="margin-top:12px">64-bit. Prefer clicking? <a href="https://github.com/jdswe/MoonCam/releases/latest/download/mooncam-linux-amd64.deb">Download the .deb</a> and open it with App Center.</p>
         </div>
       </div>
 
@@ -138,7 +154,7 @@
         <ol class="steps">
           <li><b>Open MoonCam</b> on the computer and the MoonCam app on the phone.</li>
           <li><b>By cable:</b> turn on USB debugging in the phone's developer options, plug it in and press <b>Connect via USB</b>. <b>By Wi-Fi:</b> press <b>Pair</b> and check that the six-digit code matches on both screens.</li>
-          <li><b>Pick MoonCam</b> as the camera and <b>MoonCam Microphone</b> as the microphone in Zoom, Meet, Discord or OBS.</li>
+          <li><b>Pick MoonCam</b> as the camera in Zoom, Meet, Discord or your browser, and <b>MoonCam Microphone</b> as the microphone on Linux. In OBS, add a <b>Video Capture Device</b> source and choose MoonCam.</li>
         </ol>
       </div>
     </div>
@@ -171,26 +187,30 @@
   <section id="status">
     <div class="wrap">
       <h2>What works today</h2>
-      <p class="lead">MoonCam is built in small stages. This is where it stands in version 0.4.</p>
+      <p class="lead">MoonCam is built in small stages. This is where it stands in version 0.7.</p>
       <div class="table">
         <table>
           <thead><tr><th>Feature</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>Virtual camera "MoonCam" over USB</td><td class="yes">Ready</td></tr>
+            <tr><td>Virtual camera "MoonCam" on Windows and Linux</td><td class="yes">Ready</td></tr>
+            <tr><td>Heat protection for long sessions</td><td class="yes">Ready</td></tr>
             <tr><td>Wi-Fi pairing, encryption and auto-connect</td><td class="yes">Ready</td></tr>
-            <tr><td>Phone microphone with a noise cancellation switch</td><td class="yes">Ready</td></tr>
+            <tr><td>Phone microphone with a noise cancellation switch, on Linux</td><td class="yes">Ready</td></tr>
             <tr><td>Lens, resolution, frame rate and quality choice</td><td class="yes">Ready</td></tr>
             <tr><td>Flashlight, brightness and focus from the computer</td><td class="yes">Ready</td></tr>
             <tr><td>Picture shapes: 16:9, 4:3, square, circle, 9:16, 21:9, rounded</td><td class="yes">Ready</td></tr>
-            <tr><td>Background blur, built-in backgrounds and your own pictures</td><td class="yes">Ready</td></tr>
+            <tr><td>Background blur (soft or strong), built-in backgrounds and your own pictures</td><td class="yes">Ready</td></tr>
             <tr><td>Photos and video recording, with a camera mode</td><td class="yes">Ready</td></tr>
             <tr><td>Colour filters and a framing grid</td><td class="yes">Ready</td></tr>
-            <tr><td>The computer's own camera when no phone is connected</td><td class="yes">Ready</td></tr>
+            <tr><td>The computer's own camera, also while a phone is connected</td><td class="yes">Ready</td></tr>
+            <tr><td>Zoom, framing and mirror</td><td class="yes">Ready</td></tr>
+            <tr><td>Framing that follows your face</td><td class="no">Planned</td></tr>
             <tr><td>Hand gestures (for example, a photo when you show your palm)</td><td class="part">Next</td></tr>
             <tr><td>Stronger noise suppression (RNNoise) and lip sync</td><td class="part">In progress</td></tr>
             <tr><td>Hardware video decoding to save CPU</td><td class="part">In progress</td></tr>
             <tr><td>Phone mirroring</td><td class="no">Planned</td></tr>
-            <tr><td>Windows and macOS</td><td class="no">Planned</td></tr>
+            <tr><td>Phone microphone on Windows</td><td class="no">Planned</td></tr>
+            <tr><td>macOS</td><td class="no">Planned</td></tr>
           </tbody>
         </table>
       </div>
@@ -202,7 +222,20 @@
       <h2>What's new</h2>
       <div class="releases">
         <article class="card release">
-          <header><h3>0.6.1 <span class="latest">Latest</span></h3><time datetime="2026-11-11">November 11, 2026</time></header>
+          <header><h3>0.7.0 <span class="latest">Latest</span></h3><time datetime="2026-12-27">December 27, 2026</time></header>
+          <ul>
+            <li>MoonCam for Windows 10 and 11: the phone's picture appears as the camera "MoonCam" in OBS and other apps.</li>
+            <li>The phone watches its temperature. It lowers the frame rate and quality in steps, and rests the camera before the phone freezes.</li>
+            <li>When the connection is slow, quality adapts instead of piling up delay, and the camera recovers by itself if the encoder fails.</li>
+            <li>Backgrounds look more natural: your outline follows the picture itself, holes in the face are filled, and the colour of the old room no longer glows around you. New: white, white studio, sunlit white wall, cream, light grey and two rooms out of focus, plus soft or strong blur.</li>
+            <li>Zoom up to 4×, move the framing with the mouse, and mirror the picture.</li>
+            <li>You choose the camera: with the computer's camera selected, a connected phone rests and no longer takes over. If another app is using that camera, MoonCam says so instead of leaving an old picture.</li>
+            <li>Fixed: a phone that had forgotten the computer was let in without saving the pairing, and asked to pair again every time. Unpair now asks first.</li>
+            <li>Fixed: recording did not work with FFmpeg 9, and failed without saying so. Closing MoonCam now finishes the video being recorded.</li>
+          </ul>
+        </article>
+        <article class="card release">
+          <header><h3>0.6.1</h3><time datetime="2026-11-11">November 11, 2026</time></header>
           <ul>
             <li>Fixed: videos recorded with the phone's microphone could not be opened.</li>
             <li>Videos from the computer's camera now have sound from the computer's microphone, with noise cancellation when the switch is on.</li>
@@ -250,14 +283,16 @@
   <section id="faq">
     <div class="wrap">
       <h2>Questions</h2>
-      <details><summary>Which apps can use MoonCam?</summary><p>Any app that can use a webcam or a microphone on Linux: OBS Studio, Discord, Zoom, Google Meet and Teams in the browser, Firefox, Chrome and more. Choose "MoonCam" and "MoonCam Microphone" in the app's settings.</p></details>
+      <details><summary>Which apps can use MoonCam?</summary><p>Any app that can use a webcam: OBS Studio, Discord, Zoom, Google Meet and Teams in the browser, Firefox, Chrome and more. Choose "MoonCam" in the app's settings and, on Linux, "MoonCam Microphone". On Windows, 32-bit apps and some apps from the Microsoft Store, such as Camera, do not see it.</p></details>
       <details><summary>Do I need the internet?</summary><p>Only to download MoonCam. After that, the phone and the computer talk directly over the cable or your own Wi-Fi.</p></details>
       <details><summary>Why does Android warn me when I install the app?</summary><p>The app is downloaded from this project's GitHub releases instead of Google Play, so Android asks you to allow installs from your browser. The source code is public.</p></details>
-      <details><summary>The camera does not appear in my app</summary><p>Open MoonCam: the setup panel shows what is missing and installs it with one click. Then reopen the app that should use the camera.</p></details>
+      <details><summary>Android says the update is not compatible or conflicts with the installed app</summary><p>From 0.7.0 the Android app is signed with a new key, and Android does not replace an app signed with another one. If you have 0.6.1 or older, uninstall MoonCam from the phone once, install the new version and pair again. Later updates install normally.</p></details>
+      <details><summary>The computer's camera does not start</summary><p>Only one app can use it at a time. Close it in OBS, Zoom or Teams, or choose the "MoonCam" camera there, and then select the computer's camera in MoonCam again.</p></details>
+      <details><summary>The camera does not appear in my app</summary><p>Open MoonCam: the setup panel shows what is missing and installs it with one click. MoonCam has to be opened once for the camera to exist. Then reopen the app that should use the camera.</p></details>
       <details><summary>How do I turn noise cancellation on or off?</summary><p>In MoonCam on the computer, use the <b>Noise cancellation</b> switch under Microphone. It takes effect at once, even during a call, and apps keep using "MoonCam Microphone".</p></details>
       <details><summary>Where are my photos and videos?</summary><p>In your Pictures/MoonCam and Videos/MoonCam folders. In MoonCam, "Open photos and videos" opens them. Photos and videos include the shape, filter and background you chose.</p></details>
       <details><summary>Do backgrounds need the internet or an account?</summary><p>No. The phone recognises you on the device with an on-device model, and only a small outline of you travels to your computer over the cable or your Wi-Fi.</p></details>
-      <details><summary>How do I uninstall it?</summary><p>On the computer run <code>sudo apt remove mooncam</code>. On the phone, uninstall it like any other app.</p></details>
+      <details><summary>How do I uninstall it?</summary><p>On Ubuntu run <code>sudo apt remove mooncam</code>. On Windows run <code>mooncam.exe --remove-camera</code> and delete its folder. On the phone, uninstall it like any other app.</p></details>
     </div>
   </section>
 </main>
@@ -267,7 +302,7 @@
     <div class="foot">
       <div>
         <a class="brand" href="#top"><img src="img/icon.png" alt="">MoonCam</a>
-        <p>Your Android phone as a webcam and a noise-cancelled microphone for Linux. Free, open source and local only.</p>
+        <p>Your Android phone as a webcam and a noise-cancelled microphone, for Windows and Linux. Free, open source and local only.</p>
         <div class="footer-links">
           <a href="https://github.com/jdswe/MoonCam"><svg class="gl" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
         </div>

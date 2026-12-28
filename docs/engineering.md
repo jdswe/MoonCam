@@ -30,7 +30,7 @@ Aligned with **OWASP MASVS** (Android app), **OWASP ASVS** level 2 (network-faci
 | Strict input validation: unknown types, reserved bits and oversized frames close the connection (CWE-20, CWE-400) | `FrameHeader.Parse`, `FrameHeader.parse` |
 | Secrets compared in constant time (CWE-208) | `SessionToken.Matches` |
 | Least privilege: phone never listens; desktop binds 127.0.0.1 in USB mode | `MoonLinkServer`, `LinkSession` |
-| No command injection: external tools receive argument lists, never shell strings (CWE-78) | `AdbClient`, `LinuxSystemSetup` |
+| No command injection: external tools receive argument lists, never shell strings (CWE-78) | `AdbClient`, `LinuxSystemSetup`, `WindowsSystemSetup` |
 | Privileged code is minimal, root-owned and reached only through pkexec | `packaging/linux/mooncam-setup` |
 | Explicit user consent before any camera stream; intent data validated (MASVS-PLATFORM) | `MainActivity`, `ConnectRequest` |
 | No backups or cloud transfer of app data (MASVS-STORAGE) | `data_extraction_rules.xml` |

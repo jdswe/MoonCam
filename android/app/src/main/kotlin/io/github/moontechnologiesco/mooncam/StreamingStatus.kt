@@ -15,6 +15,9 @@ sealed interface StreamingState {
     data class Streaming(val computer: String) : StreamingState
     data object Reconnecting : StreamingState
     data object CameraBusy : StreamingState
+
+    /** The phone is too hot: the camera rests and comes back on its own. */
+    data class Cooling(val computer: String) : StreamingState
     data class Rejected(val reason: String) : StreamingState
 
     /** Both screens show [code] and the person compares them; [confirmed] once they said it matches here. */
@@ -28,6 +31,12 @@ sealed interface StreamingState {
 
     /** Something is running, so the screen offers Stop instead of ways to connect. */
     val isActive: Boolean get() = this !is Idle && this !is Rejected && this !is Failed && this !is Disconnected
+
+    /**
+     * Opening the app may connect on its own. Also after the computer ended the last connection (MoonCam was closed
+     * there), but not when it refused or forgot this phone: that needs the person.
+     */
+    val mayAutoConnect: Boolean get() = this is Idle || (this is Disconnected && !unpaired)
 }
 
 /** Single source of truth for the streaming state, shared by the service and the UI. */

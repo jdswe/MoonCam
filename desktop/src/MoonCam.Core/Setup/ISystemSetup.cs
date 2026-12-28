@@ -18,6 +18,12 @@ public interface ISystemSetup
 {
     IReadOnlyList<Component> Check();
 
+    /// <summary>What the person should expect when pressing Install.</summary>
+    string InstallHint => "Ubuntu asks for your password in its own window. MoonCam never sees it.";
+
+    /// <summary>Shown while the installation runs.</summary>
+    string InstallingNotice => "Repairing… Ubuntu will ask for your password.";
+
     /// <summary>Names of the microphones the computer can record from (empty when none are found).</summary>
     IReadOnlyList<string> Microphones();
 

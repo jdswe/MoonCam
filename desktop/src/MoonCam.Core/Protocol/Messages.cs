@@ -76,7 +76,8 @@ public sealed record ControlMessage(
     int? Brightness = null,
     int? Focus = null,
     bool? AutoFocus = null,
-    bool? Background = null);
+    bool? Background = null,
+    bool? Microphone = null);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

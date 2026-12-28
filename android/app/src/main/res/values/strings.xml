@@ -43,4 +43,12 @@
     <string name="notification_title">MoonCam is using your camera</string>
     <string name="notification_text">Linked to your computer. Tap Disconnect to end.</string>
     <string name="privacy_note">Local only · no cloud · no account</string>
+    <string name="heat_cool">The phone cooled down: full quality again.</string>
+    <string name="heat_warm">The phone is warm: MoonCam lowered the bitrate and uses at most 30 fps.</string>
+    <string name="heat_hot">The phone is hot: MoonCam switched to 720p at 24 fps to cool it down.</string>
+    <string name="heat_critical">The phone is too hot. The camera rests and comes back on its own when it cools down.</string>
+    <string name="unpair_title">Unpair this computer?</string>
+    <string name="unpair_body">To connect again you will have to pair and compare the codes. To stop for now, just press Disconnect.</string>
+    <string name="unpair_keep">Keep it</string>
+    <string name="pairing_remembered">Your computer still remembers this phone. Unpair it there, then pair again.</string>
 </resources>

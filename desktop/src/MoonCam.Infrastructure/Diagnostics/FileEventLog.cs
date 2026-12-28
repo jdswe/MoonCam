@@ -4,7 +4,8 @@ using MoonCam.Core.Diagnostics;
 namespace MoonCam.Infrastructure.Diagnostics;
 
 /// <summary>
-/// Appends timestamped lines to ~/.local/state/mooncam/mooncam.log (XDG state directory). When the file passes
+/// Appends timestamped lines to ~/.local/state/mooncam/mooncam.log (XDG state directory) or, on Windows,
+/// %LOCALAPPDATA%\MoonCam\mooncam.log. When the file passes
 /// 1 MB it is renamed to mooncam.log.1, so logs never grow without bound. Thread-safe; never throws.
 /// </summary>
 public sealed class FileEventLog : IEventLog
@@ -15,7 +16,8 @@ public sealed class FileEventLog : IEventLog
     public FileEventLog(string? directory = null)
     {
         var state = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-        var root = string.IsNullOrEmpty(state)
+        var root = OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : string.IsNullOrEmpty(state)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state")
             : state;
         FilePath = Path.Combine(directory ?? Path.Combine(root, "mooncam"), "mooncam.log");

@@ -6,7 +6,7 @@ namespace MoonCam.Infrastructure.Decoding;
 /// <summary>
 /// The ~15 FFmpeg functions MoonCam needs, bound with source-generated P/Invoke.
 /// Only ABI-stable struct fields are touched (see <see cref="AvFrameHead"/>), so the same code works with
-/// FFmpeg 6, 7 and 8 — the library version is picked at runtime.
+/// FFmpeg 6 to 9 — the library version is picked at runtime.
 /// </summary>
 internal static unsafe partial class FfmpegNative
 {
@@ -21,8 +21,8 @@ internal static unsafe partial class FfmpegNative
 
     private static readonly Dictionary<string, string[]> Candidates = new()
     {
-        [AvCodec] = ["libavcodec.so.62", "libavcodec.so.61", "libavcodec.so.60", "libavcodec.so", "avcodec-62", "avcodec-61"],
-        [AvUtil] = ["libavutil.so.60", "libavutil.so.59", "libavutil.so.58", "libavutil.so", "avutil-60", "avutil-59"],
+        [AvCodec] = ["libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61", "libavcodec.so.60", "libavcodec.so", "avcodec-63", "avcodec-62", "avcodec-61", "avcodec-60"],
+        [AvUtil] = ["libavutil.so.61", "libavutil.so.60", "libavutil.so.59", "libavutil.so.58", "libavutil.so", "avutil-61", "avutil-60", "avutil-59", "avutil-58"],
     };
 
     static FfmpegNative() => NativeLibrary.SetDllImportResolver(typeof(FfmpegNative).Assembly, Resolve);

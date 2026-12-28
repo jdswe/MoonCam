@@ -41,7 +41,7 @@ public sealed class BackgroundLibrary(string? folder = null)
     /// <summary>Decodes a picture to I420, filling width x height and cropping what does not fit.</summary>
     public static async Task<VideoFrame> LoadAsync(string path, int width = 1280, int height = 720)
     {
-        var info = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo("ffmpeg") { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in new[] { "-hide_banner", "-loglevel", "error", "-i", path, "-frames:v", "1",
                      "-vf", $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
                      "-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1" })

@@ -73,6 +73,82 @@ public class MainWindowSnapshotTests
     }
 
     [AvaloniaFact]
+    public void The_picture_follows_the_chosen_source_and_an_old_one_never_stays()
+    {
+        var controller = NewController();
+        controller.Start();
+        var opened = new List<string>();
+        controller.OpenLocalCamera = (device, onFrame, _) =>
+        {
+            opened.Add(device);
+            onFrame(TestPattern(1280, 720));
+            return Task.FromResult<IAsyncDisposable>(new StubCamera());
+        };
+        var (window, vm) = Open(setup: new ReadySetup(), cameras: new OneVirtualCamera(), controller: controller);
+        controller.AddSink(window.Preview); // as App does
+        vm.FindComputerCameras = () => [("One", "One"), ("Two", "Two")];
+        vm.ShowSources();
+        var picture = window.FindControl<Image>("PreviewImage")!;
+
+        vm.SelectedSource = vm.Sources[1];
+        RunUntil(() => vm.IsLive);
+        Assert.NotNull(picture.Source);
+        Assert.Contains("computer's camera", vm.StatusTitle, StringComparison.Ordinal);
+        vm.IsCameraMode = true;
+        Save(window, "mooncam-computer-camera.png");
+
+        vm.SelectedSource = vm.Sources[2];
+        RunUntil(() => opened.Count == 2 && vm.IsLive);
+        Assert.Equal(["One", "Two"], opened);
+
+        vm.SelectedSource = vm.Sources[0];
+        RunUntil(() => !vm.IsLive);
+        Assert.Null(picture.Source);
+    }
+
+    [AvaloniaFact]
+    public void A_busy_computer_camera_goes_back_to_the_phone_and_says_why()
+    {
+        var controller = NewController();
+        controller.Start();
+        controller.OpenLocalCamera = async (_, _, _) =>
+        {
+            await Task.Delay(20);
+            throw new IOException("Another app is using it.");
+        };
+        var (_, vm) = Open(controller: controller);
+        vm.FindComputerCameras = () => [("One", "One")];
+        vm.ShowSources();
+
+        vm.SelectedSource = vm.Sources[1];
+        RunUntil(() => vm.SelectedSource == vm.Sources[0]);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.IsLive);
+        Assert.Equal("Another app is using it.", vm.Notice);
+    }
+
+    private static void RunUntil(Func<bool> condition)
+    {
+        var limit = Environment.TickCount64 + 5000;
+        while (!condition() && Environment.TickCount64 < limit)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(condition());
+    }
+
+    private sealed class StubCamera : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private static StreamController NewController(WiFiOptions? wifi = null) =>
+        new(TimeProvider.System, () => new NullDecoder(), port: 0, wifi: wifi);
+
+    [AvaloniaFact]
     public void Pairing_card_shows_the_code_to_compare()
     {
         var config = Directory.CreateTempSubdirectory("mooncam-ui-").FullName;
@@ -119,10 +195,11 @@ public class MainWindowSnapshotTests
     }
 
     private static (MainWindow, MainViewModel) Open(WiFiOptions? wifi = null,
-        MoonCam.Core.Setup.ISystemSetup? setup = null, IVirtualCameraProvider? cameras = null)
+        MoonCam.Core.Setup.ISystemSetup? setup = null, IVirtualCameraProvider? cameras = null, StreamController? controller = null)
     {
-        var controller = new StreamController(TimeProvider.System, () => new NullDecoder(), port: 0, wifi: wifi);
-        var vm = new MainViewModel(controller, cameras ?? new NoVirtualCameras(), setup ?? new MissingDriverSetup());
+        controller ??= NewController(wifi);
+        var vm = new MainViewModel(controller, cameras ?? new NoVirtualCameras(), setup ?? new MissingDriverSetup(),
+            action => Dispatcher.UIThread.Post(action)); // as in the app: its timers must not touch the window from their own thread
         var window = new MainWindow { DataContext = vm, Width = 1080, Height = 800 };
         window.Show();
         Dispatcher.UIThread.RunJobs();

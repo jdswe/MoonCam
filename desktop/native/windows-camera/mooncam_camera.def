@@ -1,0 +1,4 @@
+LIBRARY mooncam-camera
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

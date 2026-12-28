@@ -19,7 +19,7 @@ public sealed class VideoDemandTests : IAsyncDisposable
 
     public VideoDemandTests()
     {
-        _controller = new StreamController(_time, () => new NullDecoder(), port: 0);
+        _controller = new StreamController(_time, () => new NullDecoder(), port: 0) { SupportsMicrophone = true };
         _controller.Start();
     }
 
@@ -50,6 +50,101 @@ public sealed class VideoDemandTests : IAsyncDisposable
         _controller.SetPreviewShown(true);
 
         Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op); // the first command is the start
+    }
+
+    [Fact]
+    public async Task A_computer_that_cannot_offer_the_microphone_turns_it_off_before_the_camera_starts()
+    {
+        await using var controller = new StreamController(_time, () => new NullDecoder(), port: 0) { SupportsMicrophone = false };
+        controller.Start();
+        await using var phone = await UsbPhone.ConnectAsync(controller.Port, controller.Token);
+
+        var first = await phone.NextControlAsync();
+
+        Assert.Equal(ControlOps.Adjust, first.Op);
+        Assert.False(first.Microphone);
+        Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op);
+    }
+
+    [Fact]
+    public async Task Choosing_the_computers_camera_rests_the_phone_and_choosing_the_phone_wakes_it()
+    {
+        var camera = new FakeCamera();
+        _controller.OpenLocalCamera = camera.OpenAsync;
+        await using var phone = await UsbPhone.ConnectAsync(_controller.Port, _controller.Token);
+        Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op);
+
+        await _controller.UseLocalCameraAsync("Webcam");
+
+        Assert.True(_controller.IsUsingLocalCamera);
+        Assert.Equal(ControlOps.Stop, (await phone.NextControlAsync()).Op);
+
+        await _controller.UseLocalCameraAsync(null);
+
+        Assert.False(_controller.IsUsingLocalCamera);
+        Assert.Equal(1, camera.Closed);
+        Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op);
+    }
+
+    [Fact]
+    public async Task A_phone_that_connects_does_not_take_the_picture_from_the_computers_camera()
+    {
+        _controller.OpenLocalCamera = new FakeCamera().OpenAsync;
+        await _controller.UseLocalCameraAsync("Webcam");
+
+        await using var phone = await UsbPhone.ConnectAsync(_controller.Port, _controller.Token);
+        await WaitAsync(() => _controller.IsVideoPaused);
+
+        Assert.True(_controller.IsUsingLocalCamera);
+        await _controller.UseLocalCameraAsync(null);
+        Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op); // the first command is the start
+    }
+
+    [Fact]
+    public async Task A_computer_camera_that_cannot_start_leaves_the_phone_running()
+    {
+        _controller.OpenLocalCamera = (_, _, _) => throw new IOException("busy");
+        await using var phone = await UsbPhone.ConnectAsync(_controller.Port, _controller.Token);
+        Assert.Equal(ControlOps.Start, (await phone.NextControlAsync()).Op);
+
+        await Assert.ThrowsAsync<IOException>(() => _controller.UseLocalCameraAsync("Webcam"));
+
+        Assert.False(_controller.IsUsingLocalCamera);
+        Assert.False(_controller.IsVideoPaused);
+    }
+
+    [Fact]
+    public async Task A_computer_camera_that_stops_by_itself_gives_the_picture_back_to_the_phone()
+    {
+        var camera = new FakeCamera();
+        _controller.OpenLocalCamera = camera.OpenAsync;
+        string? notice = null;
+        _controller.Notice += text => notice = text;
+        await _controller.UseLocalCameraAsync("Webcam");
+
+        camera.Ended!("unplugged");
+
+        await WaitAsync(() => !_controller.IsUsingLocalCamera && notice is not null);
+        Assert.Contains("stopped", notice);
+        Assert.Equal(1, camera.Closed);
+    }
+
+    private sealed class FakeCamera : IAsyncDisposable
+    {
+        public int Closed { get; private set; }
+        public Action<string>? Ended { get; private set; }
+
+        public Task<IAsyncDisposable> OpenAsync(string device, Action<VideoFrame> onFrame, Action<string> onEnded)
+        {
+            Ended = onEnded;
+            return Task.FromResult<IAsyncDisposable>(this);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Closed++;
+            return ValueTask.CompletedTask;
+        }
     }
 
     [Fact]
